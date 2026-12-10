@@ -119,8 +119,7 @@ export default function HomePage() {
 
   const guide = CATEGORIES.find((c) => c.id === category)?.guide;
   const hasAns = Object.values(answers).some(Boolean);
-
-  return (
+    return (
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-20">
       <header className="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-3 shadow-sm">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
@@ -186,3 +185,87 @@ export default function HomePage() {
                   <p className="text-xs text-slate-500">製造年: {result.existing_device.estimated_year || '不明'} / 確信度: {Math.round((result.existing_device.confidence_score || 0) * 100)}%</p>
                 </div>
                 <button type="button" onClick={copyKarte} className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">
+                  <Share2 className="w-3.5 h-3.5" />{copied ? 'コピー済' : 'カルテコピー'}
+                </button>
+              </div>
+              {result.existing_device.detected_specs && Object.keys(result.existing_device.detected_specs).length > 0 && (
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+                  {Object.entries(result.existing_device.detected_specs).map(([k, v]) => (
+                    <div key={k} className="bg-slate-50 p-2 rounded">
+                      <span className="text-slate-500 block">{k}</span>
+                      <strong className="text-slate-800">{v}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {result.missing_info_questions?.length > 0 && (
+              <div className="bg-amber-50 p-5 rounded-xl border border-amber-200 space-y-3">
+                <div className="flex items-center gap-1.5 text-sm font-bold text-amber-900"><HelpCircle className="w-4 h-4" />追加で確認したい条件</div>
+                {result.missing_info_questions.map((q, i) => (
+                  <div key={i} className="space-y-1.5">
+                    <p className="text-xs font-bold text-slate-800">{mode === 'pro' ? q.question_for_pro : q.question_for_user}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {q.choices.map((ch) => (
+                        <button key={ch} type="button" onClick={() => setAnswers((p) => ({ ...p, [i]: p[i] === ch ? '' : ch }))} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${answers[i] === ch ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-700 border-amber-300'}`}>
+                          {ch}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <button type="button" onClick={() => run(true)} disabled={loading || !hasAns} className="w-full py-2.5 rounded-lg bg-amber-600 text-white text-xs font-bold disabled:opacity-50">選んだ条件で再診断する</button>
+              </div>
+            )}
+
+            {result.recommendations.map((rec, i) => (
+              <div key={i} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
+                <div>
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold mb-1">{rec.tier}</span>
+                  <h3 className="text-base font-bold text-slate-900">{rec.maker} {rec.model_number}</h3>
+                  <p className="text-slate-500">{rec.product_name}</p>
+                </div>
+                {mode === 'user' ? (
+                  <div className="space-y-2">
+                    <p className="text-slate-700">{rec.user_view.doctor_comment}</p>
+                    <ul className="space-y-1">
+                      {rec.user_view.key_benefits.map((b, bi) => <li key={bi} className="flex items-start gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /><span>{b}</span></li>)}
+                    </ul>
+                    <div className="bg-blue-50 p-3 rounded-lg text-blue-900 space-y-1">
+                      <p className="font-bold">工事費込相場目安: {rec.user_view.estimated_total_price_jpy}</p>
+                      <p>{rec.user_view.advice_for_ordering}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-slate-700">{rec.pro_view.compatibility_note}</p>
+                    <p className="text-slate-600">希望小売価格目安: <strong>{rec.pro_view.reference_list_price_jpy}</strong></p>
+                    <div className="font-bold text-slate-800">必要別売部材</div>
+                    {rec.pro_view.required_optional_parts.length > 0 ? (
+                      <ul className="space-y-1">
+                        {rec.pro_view.required_optional_parts.map((pt, pi) => (
+                          <li key={pi} className="flex items-start gap-2 bg-slate-50 p-2 rounded">
+                            <input type="checkbox" className="mt-0.5" defaultChecked />
+                            <div><strong className="text-slate-900">{pt.part_name}</strong><span className="text-slate-600 block">{pt.condition}</span></div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="text-slate-500">特になし</p>}
+                    {rec.pro_view.installation_warnings.length > 0 && (
+                      <div className="bg-red-50 p-3 rounded-lg border border-red-200 text-red-900 space-y-1">
+                        <span className="font-bold flex items-center gap-1 text-red-700"><AlertTriangle className="w-3.5 h-3.5" />施工上の注意点</span>
+                        <ul className="list-disc list-inside">{rec.pro_view.installation_warnings.map((w, wi) => <li key={wi}>{w}</li>)}</ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
