@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MAX_IMAGES = 5;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 const SYSTEM_PROMPT = `
 あなたは住宅設備機器（換気扇・トイレ・エアコン・ビルトイン食洗機・レンジフード・水栓・蛇口）の専門知識を持つ「AI家電・住設博士」です。
@@ -17,7 +18,9 @@ const SYSTEM_PROMPT = `
 
 # 出力ルール
 - 不明な現場条件（排水芯や取付穴径など）は推測で断定せず missing_info_questions に含めること。
-- 実在する現行後継機種のみ提案すること。
+- 銘板が不鮮明で型番を断定できない場合は model_number を "特定不可" とし、confidence_score を 0.4 以下にすること。
+- 末尾の枝番・色記号まで確信がない型番は無理に断定せず、シリーズ名＋「（要メーカー適合表確認）」と明記すること。
+- 価格・希望小売価格は断定せず「目安」として幅を持たせること。
 - 必ず有効なJSONのみを出力すること（マークダウン記法は不要）。
 
 # JSONスキーマ
@@ -64,32 +67,76 @@ const SYSTEM_PROMPT = `
 }
 `;
 
+function parseModelJson(raw: string) {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  return JSON.parse(cleaned);
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const formData = await req.formData();
-    const category = formData.get('category') as string;
-    const note = formData.get('note') as string;
-    const files = formData.getAll('images') as File[];
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'サーバー設定エラー: GEMINI_API_KEY が未設定です' },
+        { status: 500 }
+      );
+    }
 
-    if (!files || files.length === 0) {
-      return NextResponse.json({ error: '画像を1枚以上アップロードしてください' }, { status: 400 });
+    const formData = await req.formData();
+    const category = String(formData.get('category') ?? '未選択');
+    const note = String(formData.get('note') ?? '').trim();
+    const answers = String(formData.get('answers') ?? '').trim();
+    const files = formData
+      .getAll('images')
+      .filter((item): item is File => item instanceof File && item.size > 0);
+
+    if (files.length === 0) {
+      return NextResponse.json(
+        { error: '画像を1枚以上アップロードしてください' },
+        { status: 400 }
+      );
+    }
+
+    if (files.length > MAX_IMAGES) {
+      return NextResponse.json(
+        { error: `画像は最大${MAX_IMAGES}枚までです` },
+        { status: 400 }
+      );
+    }
+
+    const oversized = files.find((file) => file.size > MAX_IMAGE_BYTES);
+    if (oversized) {
+      return NextResponse.json(
+        { error: '1枚あたり4MB以下の画像にしてください' },
+        { status: 400 }
+      );
     }
 
     const imageParts = await Promise.all(
       files.map(async (file) => {
         const arrayBuffer = await file.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
         return {
           inlineData: {
-            data: base64,
+            data: Buffer.from(arrayBuffer).toString('base64'),
             mimeType: file.type || 'image/jpeg',
           },
         };
       })
     );
 
-    const userPrompt = `選択された品目: ${category}\nユーザー・現場からの補足メモ: ${note || 'なし'}\n添付写真から既存機器を特定し、後継機種と必要部材を判定してください。`;
+    const userPrompt = [
+      `選択された品目: ${category}`,
+      `ユーザー・現場からの補足メモ: ${note || 'なし'}`,
+      answers ? `追加確認への回答:\n${answers}` : '',
+      '添付写真から既存機器を特定し、後継機種と必要部材を判定してください。',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
+    const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: [userPrompt, ...imageParts],
@@ -100,8 +147,24 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsedData = JSON.parse(jsonText);
+    const jsonText = response.text;
+    if (!jsonText) {
+      return NextResponse.json(
+        { error: 'AIから空の応答が返りました。写真を撮り直して再試行してください' },
+        { status: 502 }
+      );
+    }
+
+    let parsedData: unknown;
+    try {
+      parsedData = parseModelJson(jsonText);
+    } catch {
+      console.error('Invalid JSON from Gemini:', jsonText);
+      return NextResponse.json(
+        { error: '解析結果の形式が崩れました。もう一度お試しください' },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json(parsedData);
   } catch (error: unknown) {
@@ -110,3 +173,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
