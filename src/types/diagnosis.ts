@@ -1,4 +1,12 @@
-export type CategoryType = '換氓扄' | 'レンジフード' | 'エアコン' | '食洗機' | 'トイレ' | 'ちの他';
+export type CategoryType =
+  | '換気扇'
+  | 'レンジフード'
+  | 'エアコン'
+  | '食洗機'
+  | 'トイレ'
+  | '水栓・蛇口'
+  | '給湯器'
+  | 'その他';
 
 export interface MissingInfoQuestion {
   target_audience: 'both' | 'user' | 'pro';
@@ -35,7 +43,7 @@ export interface DiagnosisResult {
   existing_device: {
     maker: string;
     model_number: string;
-    estimated_year: string;
+    estimated_year?: string;
     detected_specs: Record<string, string>;
     confidence_score: number;
   };
