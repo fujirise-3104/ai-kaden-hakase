@@ -17,6 +17,8 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '水栓・蛇口', label: '水栓・蛇口', guide: '根元の品番とシンク下（止水栓・穴）' },
   { id: '給湯器', label: '給湯器', guide: '銘板・配管まわり・設置全体（PSは開ける）' },
   { id: 'ポンプ', label: 'ポンプ', guide: '銘板（型番・電源/Hz）・配管まわり・設置全体（ピット内は無理に覗かない）' },
+  { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体・搬入通路' },
+
 ];
 
 async function compressImage(file: File): Promise<File> {
