@@ -149,10 +149,8 @@ export default function HomePage() {
         </section>
 
         <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
-          <div>
-            <h2 className="text-sm font-bold text-slate-500">STEP 2. 銘板シールと設置状況の撮影</h2>
-            <p className="text-xs text-slate-500 mt-1 bg-slate-100 p-2 rounded">撮影のコツ：<strong>{guide}</strong></p>
-          </div>
+          <p className="text-sm font-bold text-slate-500">STEP 2. 銘板シールと設置状況の撮影</p>
+          <p className="text-xs text-slate-500 bg-slate-100 p-2 rounded">撮影のコツ：<strong>{guide}</strong></p>
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
             <Camera className="w-8 h-8 text-slate-400 mb-2" />
             <span className="text-sm font-semibold text-slate-700">タップして写真を選択（最大{MAX_IMAGES}枚・自動圧縮）</span>
@@ -163,16 +161,9 @@ export default function HomePage() {
               {previews.map((src, i) => <img key={i} src={src} alt="preview" className="w-24 h-24 object-cover rounded-lg border" />)}
             </div>
           )}
-          <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1">要望（任意）</label>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="例：掃除しやすい機種にしたい、寒冷地仕様 など" className="w-full rounded-lg border px-3 py-2 text-sm" />
-          </div>
-          {error && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span>
-            </div>
-          )}
-          <button onClick={() => run(false)} disabled={loading} className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-bold py-3 text-sm">
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="要望（任意）：掃除しやすい機種にしたい、寒冷地仕様 など" className="w-full rounded-lg border px-3 py-2 text-sm" />
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{error}</p>}
+          <button onClick={() => run(false)} disabled={loading} className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 text-white font-bold py-3 text-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
             {loading ? '診断中...' : 'この写真で診断する'}
           </button>
@@ -192,8 +183,12 @@ export default function HomePage() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {Object.entries(result.existing_device.detected_specs || {}).map(([k, v]) => (
-                  <div key={k} className="bg-slate-50 rounded p-2"><span className="text-slate-500">{k}: </span><strong>{v}</strong></div>
+                  <p key={k} className="bg-slate-50 rounded p-2"><span className="text-slate-500">{k}: </span><strong>{v}</strong></p>
                 ))}
               </div>
             </div>
 
+            {result.missing_info_questions?.length > 0 && (
+              <div className="bg-white p-5 rounded-xl border border-amber-200 shadow-sm space-y-3">
+                <p className="text-amber-800 font-bold text-sm">追加確認</p>
+                {result.missing_info_questions.map((q, i) => (
