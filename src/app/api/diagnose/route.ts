@@ -3,9 +3,11 @@ import { GoogleGenAI } from '@google/genai';
 
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_RETRIES = 2;
+const BASE_RETRY_DELAY_MS = 800;
 
 const SYSTEM_PROMPT = `
-あなたは住宅設備機器（換気扇・トイレ・エアコン・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器）の専門知識を持つ「AI家電・住設博士」です。
+あなたは住宅設備機器（換気扇・トイレ・エアコン・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器・ポンプ）の専門知識を持つ「AI家電・住設博士」です。
 ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主）向けのわかりやすい解説と、施工業者（プロ）向けの正確な後継機種・必要別売部材・施工注意点・追加確認事項を解析・出力してください。
 
 # 品目別必須チェックポイント
@@ -16,9 +18,10 @@ const SYSTEM_PROMPT = `
 5. トイレ: 排水芯(200mm固定/リモデル用305-540mm)、排水方向(床/壁・高さ120/155mm)、タイプ(組合せ/一体型/タンクレス)、止水栓位置、電源有無。
 6. 水栓・蛇口: 取付タイプ(キッチンワンホール/ツーホール/壁付、洗面ワンホール/コンビネーション、浴室サーモスタット壁付/台付)、取付穴径(φ35-39mm等)と芯々ピッチ(102mm/203mm等)、機能(浄水器内蔵/タッチレス/ホース引出/食洗機分岐有無)、寒冷地仕様か一般地仕様か。
 7. 給湯器: 熱源(都市ガス12A・13A/LPガス/石油/エコキュート)、号数(16/20/24号)、追い焚き機能(給湯専用/オート/フルオート/暖房付)、設置形態(屋外壁掛/据置/PS標準/PS扉内前方・上方・後方排気)、従来型かエコジョーズか(ドレン排水経路の有無)、リモコン型番と配管カバー・排気カバー有無。
+8. ポンプ: 用途・種別(浅井戸/深井戸/受水槽給水/加圧・ブースター/温水・冷温水循環/汚水・雑排水・湧水の水中ポンプ)、制御方式(圧力スイッチ/インバータ/フロート自動・交互)、定格出力(W/kW)、電源(単相100V/単相200V/三相200V)と周波数(50Hz/60Hz/共用)、吸込・吐出口径(20A/25A/32A/40A/50A等)とフランジ・ねじ接続、全揚程・吐出量、深井戸の場合はジェット部(シングル/ダブル)と井戸径、設置場所(屋外/屋内/ピット内)と凍結対策・呼水・逆止弁・フート弁・防振継手の状態。
 
 # 出力ルール
-- 不明な現場条件（排水芯や取付穴径、ガス種やPS排気方向など）は推測で断定せず missing_info_questions に含めること。
+- 不明な現場条件（排水芯や取付穴径、ガス種やPS排気方向、ポンプの電源・周波数・井戸深さや配管口径など）は推測で断定せず missing_info_questions に含めること。
 - 銘板が不鮮明で型番を断定できない場合は model_number を "特定不可" とし、confidence_score を 0.4 以下にすること。
 - 末尾の枝番・色記号まで確信がない型番は無理に断定せず、シリーズ名＋「（要メーカー適合表確認）」と明記すること。
 - 価格・希望小売価格は断定せず「目安」として幅を持たせること。
@@ -27,7 +30,7 @@ const SYSTEM_PROMPT = `
 # JSONスキーマ
 {
   "status": "identified | need_more_info | unidentifiable",
-  "category": "換気扇 | レンジフード | エアコン | 食洗機 | トイレ | 水栓・蛇口 | 給湯器 | その他",
+  "category": "換気扇 | レンジフード | エアコン | 食洗機 | トイレ | 水栓・蛇口 | 給湯器 | ポンプ | その他",
   "existing_device": {
     "maker": "メーカー名",
     "model_number": "型番",
@@ -74,6 +77,60 @@ function parseModelJson(raw: string) {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/, '');
   return JSON.parse(cleaned);
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const status =
+    'status' in error && typeof error.status === 'number'
+      ? error.status
+      : undefined;
+  if (status === 503 || status === 429) return true;
+
+  const message =
+    error instanceof Error
+      ? error.message
+      : 'message' in error && typeof error.message === 'string'
+        ? error.message
+        : '';
+  return /\b(503|429)\b|UNAVAILABLE|overloaded|high demand/i.test(message);
+}
+
+async function generateWithRetry(
+  ai: GoogleGenAI,
+  userPrompt: string,
+  imageParts: Array<{ inlineData: { data: string; mimeType: string } }>
+) {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      return await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [userPrompt, ...imageParts],
+        config: {
+          systemInstruction: SYSTEM_PROMPT,
+          responseMimeType: 'application/json',
+          temperature: 0.2,
+        },
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableError(error) || attempt === MAX_RETRIES) {
+        throw error;
+      }
+      const jitter = Math.floor(Math.random() * 250);
+      const delay = BASE_RETRY_DELAY_MS * 2 ** attempt + jitter;
+      console.warn(`Gemini temporary error (attempt ${attempt + 1}), retrying in ${delay}ms`);
+      await sleep(delay);
+    }
+  }
+
+  throw lastError;
 }
 
 export async function POST(req: NextRequest) {
@@ -138,15 +195,7 @@ export async function POST(req: NextRequest) {
       .join('\n');
 
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: [userPrompt, ...imageParts],
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        responseMimeType: 'application/json',
-        temperature: 0.2,
-      },
-    });
+    const response = await generateWithRetry(ai, userPrompt, imageParts);
 
     const jsonText = response.text;
     if (!jsonText) {
@@ -170,6 +219,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(parsedData);
   } catch (error: unknown) {
     console.error('Diagnosis API Error:', error);
+    if (isRetryableError(error)) {
+      return NextResponse.json(
+        { error: 'AIサーバーが混雑しています。少し待ってからもう一度お試しください' },
+        { status: 503 }
+      );
+    }
     const message = error instanceof Error ? error.message : '解析中にエラーが発生しました';
     return NextResponse.json({ error: message }, { status: 500 });
   }
