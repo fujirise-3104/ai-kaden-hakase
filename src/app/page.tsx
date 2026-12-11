@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Wrench, Home, AlertTriangle, Loader2, X } from 'lucide-react';
 import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
 import DiagnosisResultView from '@/components/DiagnosisResultView';
@@ -21,7 +21,7 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
 ];
 
-async function compressImage(file: File): Promise<File> {
+async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   const url = URL.createObjectURL(file);
   try {
@@ -44,7 +44,9 @@ async function compressImage(file: File): Promise<File> {
         blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', q));
         if (blob && blob.size <= MAX_BYTES) break;
       }
-      return blob ? new File([blob], `photo_${Date.now()}.jpg`, { type: 'image/jpeg' }) : file;
+      return blob
+        ? new File([blob], `photo_${Date.now()}_${index}.jpg`, { type: 'image/jpeg' })
+        : file;
     } finally {
       c.width = 0;
       c.height = 0;
@@ -65,11 +67,16 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const previewsRef = useRef<string[]>([]);
+  useEffect(() => {
+    previewsRef.current = previews;
+  }, [previews]);
+
   useEffect(() => {
     return () => {
-      previews.forEach((u) => URL.revokeObjectURL(u));
+      previewsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [previews]);
+  }, []);
 
   const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files?.length) return;
@@ -88,12 +95,12 @@ export default function HomePage() {
 
     try {
       const addedFiles: File[] = [];
-      for (const f of raw) {
-        addedFiles.push(await compressImage(f));
+      for (let i = 0; i < raw.length; i++) {
+        addedFiles.push(await compressImage(raw[i], images.length + i));
       }
-      const nextFiles = [...images, ...addedFiles];
-      setImages(nextFiles);
-      setPreviews(nextFiles.map((f) => URL.createObjectURL(f)));
+      const addedPreviews = addedFiles.map((f) => URL.createObjectURL(f));
+      setImages((prev) => [...prev, ...addedFiles]);
+      setPreviews((prev) => [...prev, ...addedPreviews]);
     } catch (err) {
       setError(err instanceof Error ? err.message : '画像処理エラー');
     } finally {
@@ -102,9 +109,10 @@ export default function HomePage() {
   };
 
   const removeImage = (index: number) => {
-    const nextFiles = images.filter((_, i) => i !== index);
-    setImages(nextFiles);
-    setPreviews(nextFiles.map((f) => URL.createObjectURL(f)));
+    const targetUrl = previews[index];
+    if (targetUrl) URL.revokeObjectURL(targetUrl);
+    setImages((prev) => prev.filter((_, i) => i !== index));
+    setPreviews((prev) => prev.filter((_, i) => i !== index));
     setError(null);
   };
 
@@ -234,7 +242,7 @@ export default function HomePage() {
           {previews.length > 0 && (
             <div className="flex gap-3 overflow-x-auto py-2">
               {previews.map((src, i) => (
-                <div key={i} className="relative shrink-0">
+                <div key={src} className="relative shrink-0">
                   <img
                     src={src}
                     alt={`選択画像${i + 1}`}
