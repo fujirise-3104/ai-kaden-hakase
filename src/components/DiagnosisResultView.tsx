@@ -11,6 +11,8 @@ import {
   Wrench,
   ShieldAlert,
   Package,
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { DiagnosisResult } from '@/types/diagnosis';
 
@@ -23,6 +25,16 @@ interface Props {
   loading: boolean;
   onCopyKarte: () => void;
   copied: boolean;
+}
+
+function buildDocSearchUrl(maker?: string, model?: string, docType = '仕様書 寸法図') {
+  const cleanMaker = (maker || '').replace(/メーカー不明/g, '').trim();
+  const cleanModel = (model || '')
+    .replace(/特定不可/g, '')
+    .replace(/（要メーカー適合表確認）/g, '')
+    .trim();
+  const query = [cleanMaker, cleanModel, docType].filter(Boolean).join(' ');
+  return `https://google.com{encodeURIComponent(query)}`;
 }
 
 export default function DiagnosisResultView({
@@ -46,6 +58,9 @@ export default function DiagnosisResultView({
   const recommendations = Array.isArray(result?.recommendations)
     ? result.recommendations
     : [];
+
+  const canSearchExisting =
+    existing?.model_number && existing.model_number !== '特定不可';
 
   return (
     <div className="space-y-6">
@@ -82,7 +97,7 @@ export default function DiagnosisResultView({
           </button>
         </div>
 
-        <div className="bg-slate-50 p-4 rounded-lg border space-y-2">
+        <div className="bg-slate-50 p-4 rounded-lg border space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <span className="text-xs text-slate-500 block">既存メーカー・型番</span>
@@ -97,6 +112,21 @@ export default function DiagnosisResultView({
               </span>
             )}
           </div>
+
+          {canSearchExisting && (
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={buildDocSearchUrl(existing?.maker, existing?.model_number, '仕様書 寸法図')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-600" />
+                既存機種の仕様書・寸法図を検索
+                <ExternalLink className="w-3 h-3 text-slate-400" />
+              </a>
+            </div>
+          )}
 
           {specs.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t">
@@ -204,17 +234,47 @@ export default function DiagnosisResultView({
                 key={idx}
                 className="bg-white p-5 rounded-xl border shadow-sm space-y-4"
               >
-                <div className="border-b pb-3">
-                  <span className="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 mb-1.5">
-                    {rec?.tier || `候補 ${idx + 1}`}
-                  </span>
-                  <h4 className="text-lg font-extrabold text-slate-900">
-                    {rec?.maker} {rec?.model_number}
-                  </h4>
-                  {rec?.product_name && (
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {rec.product_name}
-                    </p>
+                <div className="border-b pb-3 space-y-2.5">
+                  <div>
+                    <span className="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 mb-1.5">
+                      {rec?.tier || `候補 ${idx + 1}`}
+                    </span>
+                    <h4 className="text-lg font-extrabold text-slate-900">
+                      {rec?.maker} {rec?.model_number}
+                    </h4>
+                    {rec?.product_name && (
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {rec.product_name}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 仕様書・施工説明書検索ボタン */}
+                  {rec?.model_number && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <a
+                        href={buildDocSearchUrl(rec?.maker, rec?.model_number, '仕様書 承認図')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-50 border border-slate-300 text-slate-700 hover:bg-slate-100"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-blue-600" />
+                        仕様書・承認図を検索
+                        <ExternalLink className="w-3 h-3 text-slate-400" />
+                      </a>
+                      {mode === 'pro' && (
+                        <a
+                          href={buildDocSearchUrl(rec?.maker, rec?.model_number, '施工説明書')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100"
+                        >
+                          <Wrench className="w-3.5 h-3.5 text-amber-700" />
+                          施工説明書を検索
+                          <ExternalLink className="w-3 h-3 text-amber-600" />
+                        </a>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -298,33 +358,3 @@ export default function DiagnosisResultView({
                     )}
 
                     {warnings.length > 0 && (
-                      <div className="bg-red-50/80 p-3 rounded-lg border border-red-200 space-y-1">
-                        <span className="text-xs font-bold text-red-800 flex items-center gap-1">
-                          <ShieldAlert className="w-3.5 h-3.5" />
-                          施工上の注意点
-                        </span>
-                        <ul className="list-disc list-inside text-xs text-red-900 space-y-0.5">
-                          {warnings.map((w, i) => (
-                            <li key={i}>{w}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    <div className="bg-slate-50 p-2.5 rounded-lg border text-xs flex justify-between items-center">
-                      <span className="text-slate-500">本体希望小売価格目安</span>
-                      <span className="font-bold text-slate-900">
-                        {rec?.pro_view?.reference_list_price_jpy || 'オープン価格'}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
-      </section>
-    </div>
-  );
-}
-
