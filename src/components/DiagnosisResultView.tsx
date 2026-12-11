@@ -32,6 +32,7 @@ function buildDocSearchUrl(maker?: string, model?: string, docType = '仕様書 
   const cleanModel = (model || '')
     .replace(/特定不可/g, '')
     .replace(/（要メーカー適合表確認）/g, '')
+    .replace(/（.*?）/g, '')
     .trim();
   const query = [cleanMaker, cleanModel, docType].filter(Boolean).join(' ');
   return `https://google.com{encodeURIComponent(query)}`;
@@ -64,7 +65,6 @@ export default function DiagnosisResultView({
 
   return (
     <div className="space-y-6">
-      {/* 既存機器の特定結果 */}
       <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -140,7 +140,6 @@ export default function DiagnosisResultView({
           )}
         </div>
       </section>
-      {/* 追加確認事項（ある場合） */}
       {questions.length > 0 && (
         <section className="bg-amber-50/70 p-5 rounded-xl border border-amber-200 space-y-4">
           <div className="flex items-center gap-2 text-amber-900">
@@ -206,8 +205,6 @@ export default function DiagnosisResultView({
           </button>
         </section>
       )}
-
-      {/* 推奨後継機種リスト */}
       <section className="space-y-4">
         <h3 className="font-bold text-sm text-slate-600 px-1">
           推奨後継機種・交換プラン（{recommendations.length}件）
@@ -249,7 +246,6 @@ export default function DiagnosisResultView({
                     )}
                   </div>
 
-                  {/* 仕様書・施工説明書検索ボタン */}
                   {rec?.model_number && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <a
@@ -358,3 +354,32 @@ export default function DiagnosisResultView({
                     )}
 
                     {warnings.length > 0 && (
+                      <div className="bg-red-50/80 p-3 rounded-lg border border-red-200 space-y-1">
+                        <span className="text-xs font-bold text-red-800 flex items-center gap-1">
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          施工上の注意点
+                        </span>
+                        <ul className="list-disc list-inside text-xs text-red-900 space-y-0.5">
+                          {warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="bg-slate-50 p-2.5 rounded-lg border text-xs flex justify-between items-center">
+                      <span className="text-slate-500">本体希望小売価格目安</span>
+                      <span className="font-bold text-slate-900">
+                        {rec?.pro_view?.reference_list_price_jpy || 'オープン価格'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}
