@@ -6,8 +6,8 @@ import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
 import DiagnosisResultView from '@/components/DiagnosisResultView';
 
 const MAX_IMAGES = 5;
-const MAX_SIDE = 1600;
-const MAX_BYTES = 3.5 * 1024 * 1024;
+const MAX_SIDE = 1280;
+const MAX_BYTES = 1.2 * 1024 * 1024;
 
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
@@ -22,32 +22,49 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
 ];
 
 async function compressImage(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.size <= MAX_BYTES) return file;
-  const src = await new Promise<string>((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result));
-    r.onerror = () => rej(new Error('読込失敗'));
-    r.readAsDataURL(file);
-  });
-  const img = await new Promise<HTMLImageElement>((res, rej) => {
-    const el = new Image();
-    el.onload = () => res(el);
-    el.onerror = () => rej(new Error('変換失敗'));
-    el.src = src;
-  });
-  const s = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.width * s));
-  c.height = Math.max(1, Math.round(img.height * s));
-  const ctx = c.getContext('2d');
-  if (!ctx) return file;
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  let blob: Blob | null = null;
-  for (let q = 0.82; q >= 0.45; q -= 0.12) {
-    blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', q));
-    if (blob && blob.size <= MAX_BYTES) break;
+  if (!file.type.startsWith('image/')) return file;
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const el = new Image();
+      el.onload = () => res(el);
+      el.onerror = () => rej(new Error('画像の読み込みに失敗しました'));
+      el.src = objectUrl;
+    });
+
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      let blob: Blob | null = null;
+      for (let q = 0.78; q >= 0.42; q -= 0.12) {
+        blob = await new Promise<Blob | null>((res) =>
+          canvas.toBlob(res, 'image/jpeg', q)
+        );
+        if (blob && blob.size <= MAX_BYTES) break;
+      }
+
+      return blob
+        ? new File([blob], `photo_${Date.now()}.jpg`, { type: 'image/jpeg' })
+        : file;
+    } finally {
+      // ブラウザのメモリを即座に解放
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
-  return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
 }
 
 export default function HomePage() {
@@ -62,18 +79,34 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  useEffect(() => {
+    return () => {
+      previews.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [previews]);
 
   const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
+    if (!e.target.files || e.target.files.length === 0) return;
     const raw = Array.from(e.target.files).slice(0, MAX_IMAGES);
-    setError(e.target.files.length > MAX_IMAGES ? `最大${MAX_IMAGES}枚まで` : null);
+    setError(
+      e.target.files.length > MAX_IMAGES ? `最大${MAX_IMAGES}枚まで選択できます` : null
+    );
+
     try {
-      const files = await Promise.all(raw.map(compressImage));
-      setImages(files);
-      setPreviews(files.map((f) => URL.createObjectURL(f)));
+      // 同時処理によるメモリスパイクを防ぐため1枚ずつ順番に圧縮
+      const compressedFiles: File[] = [];
+      for (const file of raw) {
+        const compressed = await compressImage(file);
+        compressedFiles.push(compressed);
+      }
+
+      setImages(compressedFiles);
+      setPreviews(compressedFiles.map((f) => URL.createObjectURL(f)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '画像処理エラー');
+      setError(err instanceof Error ? err.message : '画像処理エラーが発生しました');
+    } finally {
+      // 同じファイルを再選択できるようにinputをリセット
+      e.target.value = '';
     }
   };
 
@@ -81,10 +114,12 @@ export default function HomePage() {
     if (!images.length) return setError('写真を1枚以上選んでください。');
     setLoading(true);
     setError(null);
+
     try {
       const fd = new FormData();
       fd.append('category', category);
       fd.append('note', note);
+
       if (withAnswers && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
           .map((q, i) =>
@@ -96,10 +131,13 @@ export default function HomePage() {
           .join('\n');
         if (lines) fd.append('answers', lines);
       }
+
       images.forEach((f) => fd.append('images', f));
+
       const res = await fetch('/api/diagnose', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `診断失敗 (${res.status})`);
+
       setResult(data);
       setAnswers({});
     } catch (err) {
@@ -135,6 +173,7 @@ export default function HomePage() {
           </div>
           <div className="flex bg-slate-100 p-1 rounded-lg border">
             <button
+              type="button"
               onClick={() => setMode('user')}
               className={`flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold ${
                 mode === 'user' ? 'bg-blue-600 text-white' : 'text-slate-600'
@@ -144,6 +183,7 @@ export default function HomePage() {
               一般モード
             </button>
             <button
+              type="button"
               onClick={() => setMode('pro')}
               className={`flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold ${
                 mode === 'pro' ? 'bg-amber-600 text-white' : 'text-slate-600'
@@ -163,6 +203,7 @@ export default function HomePage() {
             {CATEGORIES.map((c) => (
               <button
                 key={c.id}
+                type="button"
                 onClick={() => setCategory(c.id)}
                 className={`py-2.5 px-2 rounded-lg text-sm font-bold border ${
                   category === c.id
@@ -190,54 +231,39 @@ export default function HomePage() {
             </span>
             <input type="file" accept="image/*" multiple onChange={onPick} className="hidden" />
           </label>
+
           {previews.length > 0 && (
             <div className="flex gap-2 overflow-x-auto py-1">
-              {previews.map((src, i) => (
+              {previews.map((src, idx) => (
                 <img
-                  key={i}
+                  key={idx}
                   src={src}
-                  alt="preview"
-                  className="w-24 h-24 object-cover rounded-lg border"
+                  alt={`選択画像 ${idx + 1}`}
+                  className="w-20 h-20 object-cover rounded-lg border shrink-0"
                 />
               ))}
             </div>
           )}
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            placeholder="要望（任意）：掃除しやすい機種にしたい、寒冷地仕様 など"
-            className="w-full rounded-lg border px-3 py-2 text-sm"
-          />
-          {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              {error}
-            </p>
-          )}
-          <button
-            onClick={() => run(false)}
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 text-white font-bold py-3 text-sm"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
-            {loading ? '診断中...' : 'この写真で診断する'}
-          </button>
-        </section>
 
-        {result && (
-          <DiagnosisResultView
-            result={result}
-            mode={mode}
-            answers={answers}
-            setAnswers={setAnswers}
-            onReRun={() => run(true)}
-            loading={loading}
-            copied={copied}
-            onCopy={copyKarte}
-          />
-        )}
-      </main>
-    </div>
-  );
-}
+          <div>
+            <label className="block text-xs font-bold text-slate-500 mb-1">
+              補足メモ・現場状況（任意）
+            </label>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="例：異音がする、20年使用、PS扉内設置など"
+              className="w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded-lg">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
