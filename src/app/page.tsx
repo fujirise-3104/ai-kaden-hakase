@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Camera, Wrench, Home, AlertTriangle, Share2, Loader2, HelpCircle } from 'lucide-react';
+import { Camera, Wrench, Home, AlertTriangle, Share2, Loader2 } from 'lucide-react';
 import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
 
 const MAX_IMAGES = 5;
