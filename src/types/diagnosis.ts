@@ -6,6 +6,7 @@ export type CategoryType =
   | 'トイレ'
   | '水栓・蛇口'
   | '給湯器'
+  | 'ポンプ'
   | 'その他';
 
 export interface MissingInfoQuestion {
