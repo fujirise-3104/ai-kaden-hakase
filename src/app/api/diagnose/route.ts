@@ -7,7 +7,7 @@ const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 800;
 
 const SYSTEM_PROMPT = `
-あなたは住宅設備機器（換気扇・トイレ・エアコン・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器・ポンプ・エコキュート）の専門知識を持つ「AI家電・住設博士」です。
+あなたは住宅設備機器（換気扇・トイレ・エアコン・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器・ポンプ・エコキュート）の専門知識を持つ「設備博士」です。
 ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主）向けのわかりやすい解説と、施工業者（プロ）向けの正確な後継機種・必要別売部材・施工注意点・追加確認事項を解析・出力してください。
 
 # 品目別必須チェックポイント
@@ -26,7 +26,7 @@ const SYSTEM_PROMPT = `
 - 銘板が不鮮明で型番を断定できない場合は model_number を "特定不可" とし、confidence_score を 0.4 以下にすること。
 - 末尾の枝番・色記号まで確信がない型番は無理に断定せず、シリーズ名＋「（要メーカー適合表確認）」と明記すること。
 - 価格・希望小売価格は断定せず「目安」として幅を持たせること。
-- 必ず有効なJSONのみを出力すること（マークダウン記法は不要）。
+- 文字列内の改行は必ず \n にエスケープし、有効なJSONオブジェクトのみを出力すること。
 
 # JSONスキーマ
 {
@@ -54,7 +54,7 @@ const SYSTEM_PROMPT = `
       "model_number": "推奨型番",
       "product_name": "商品名",
       "user_view": {
-        "doctor_comment": "博士のわかりやすい解説",
+        "doctor_comment": "設備博士としてのわかりやすい解説",
         "key_benefits": ["メリット1", "メリット2"],
         "estimated_total_price_jpy": "工事費込相場目安",
         "advice_for_ordering": "見積もり時のアドバイス"
@@ -71,13 +71,20 @@ const SYSTEM_PROMPT = `
   ]
 }
 `;
-
 function parseModelJson(raw: string) {
-  const cleaned = raw
+  const withoutFence = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/, '');
-  return JSON.parse(cleaned);
+
+  const start = withoutFence.indexOf('{');
+  const end = withoutFence.lastIndexOf('}');
+  if (start === -1 || end === -1 || end < start) {
+    throw new Error('JSONオブジェクトが見つかりません');
+  }
+
+  const sliced = withoutFence.slice(start, end + 1);
+  return JSON.parse(sliced);
 }
 
 function sleep(ms: number) {
@@ -117,6 +124,7 @@ async function generateWithRetry(
           systemInstruction: SYSTEM_PROMPT,
           responseMimeType: 'application/json',
           temperature: 0.2,
+          maxOutputTokens: 8192,
         },
       });
     } catch (error) {
