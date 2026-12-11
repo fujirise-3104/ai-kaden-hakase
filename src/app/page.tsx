@@ -1,16 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import {
-  Camera,
-  Wrench,
-  Home,
-  CheckCircle2,
-  AlertTriangle,
-  Share2,
-  Loader2,
-  HelpCircle,
-} from 'lucide-react';
+import { Camera, Wrench, Home, AlertTriangle, Share2, Loader2, HelpCircle } from 'lucide-react';
 import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
 
 const MAX_IMAGES = 5;
@@ -95,11 +86,7 @@ export default function HomePage() {
       fd.append('note', note);
       if (withAnswers && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
-          .map((q, i) =>
-            answers[i]
-              ? `- ${mode === 'pro' ? q.question_for_pro : q.question_for_user}: ${answers[i]}`
-              : ''
-          )
+          .map((q, i) => (answers[i] ? `- ${mode === 'pro' ? q.question_for_pro : q.question_for_user}: ${answers[i]}` : ''))
           .filter(Boolean)
           .join('\n');
         if (lines) fd.append('answers', lines);
@@ -108,16 +95,9 @@ export default function HomePage() {
       const res = await fetch('/api/diagnose', { method: 'POST', body: fd });
       const text = await res.text();
       let data: unknown = null;
-      try {
-        data = text ? JSON.parse(text) : null;
-      } catch {
-        data = null;
-      }
+      try { data = text ? JSON.parse(text) : null; } catch { data = null; }
       if (!res.ok) {
-        const msg =
-          data && typeof data === 'object' && 'error' in data
-            ? String((data as { error?: unknown }).error ?? '')
-            : '';
+        const msg = data && typeof data === 'object' && 'error' in data ? String((data as { error?: unknown }).error ?? '') : '';
         throw new Error(msg || `診断失敗（HTTP ${res.status}）`);
       }
       setResult(data as DiagnosisResult);
@@ -147,31 +127,15 @@ export default function HomePage() {
       <header className="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-3 shadow-sm">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img
-              src="/hakase.jpg"
-              alt="設備博士"
-              className="w-9 h-9 rounded-full object-cover border border-slate-200 bg-white"
-            />
+            <img src="/hakase.jpg" alt="設備博士" className="w-9 h-9 rounded-full object-cover border border-slate-200 bg-white" />
             <h1 className="font-bold text-lg text-slate-900">設備博士</h1>
           </div>
           <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
-            <button
-              onClick={() => setMode('user')}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold ${
-                mode === 'user' ? 'bg-blue-600 text-white' : 'text-slate-600'
-              }`}
-            >
-              <Home className="w-3.5 h-3.5" />
-              一般モード
+            <button onClick={() => setMode('user')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold ${mode === 'user' ? 'bg-blue-600 text-white' : 'text-slate-600'}`}>
+              <Home className="w-3.5 h-3.5" />一般モード
             </button>
-            <button
-              onClick={() => setMode('pro')}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold ${
-                mode === 'pro' ? 'bg-amber-600 text-white' : 'text-slate-600'
-              }`}
-            >
-              <Wrench className="w-3.5 h-3.5" />
-              プロ(業者)
+            <button onClick={() => setMode('pro')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold ${mode === 'pro' ? 'bg-amber-600 text-white' : 'text-slate-600'}`}>
+              <Wrench className="w-3.5 h-3.5" />プロ(業者)
             </button>
           </div>
         </div>
@@ -182,17 +146,7 @@ export default function HomePage() {
           <h2 className="text-sm font-bold text-slate-500 mb-3">STEP 1. 交換する機器を選択</h2>
           <div className="grid grid-cols-3 gap-2">
             {CATEGORIES.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCategory(c.id)}
-                className={`py-2.5 px-2 rounded-lg text-sm font-bold border ${
-                  category === c.id
-                    ? mode === 'user'
-                      ? 'border-blue-600 bg-blue-50 text-blue-700'
-                      : 'border-amber-600 bg-amber-50 text-amber-800'
-                    : 'border-slate-200 bg-white text-slate-600'
-                }`}
-              >
+              <button key={c.id} onClick={() => setCategory(c.id)} className={`py-2.5 px-2 rounded-lg text-sm font-bold border ${category === c.id ? (mode === 'user' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-amber-600 bg-amber-50 text-amber-800') : 'border-slate-200 bg-white text-slate-600'}`}>
                 {c.label}
               </button>
             ))}
@@ -202,50 +156,39 @@ export default function HomePage() {
         <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <div>
             <h2 className="text-sm font-bold text-slate-500">STEP 2. 銘板シールと設置状況の撮影</h2>
-            <p className="text-xs text-slate-500 mt-1 bg-slate-100 p-2 rounded">
-              撮影のコツ：<strong>{guide}</strong>
-            </p>
+            <p className="text-xs text-slate-500 mt-1 bg-slate-100 p-2 rounded">撮影のコツ：<strong>{guide}</strong></p>
           </div>
-
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
             <Camera className="w-8 h-8 text-slate-400 mb-2" />
-            <span className="text-sm font-semibold text-slate-700">
-              タップして写真を選択（最大{MAX_IMAGES}枚・自動圧縮）
-            </span>
+            <span className="text-sm font-semibold text-slate-700">タップして写真を選択（最大{MAX_IMAGES}枚・自動圧縮）</span>
             <input type="file" accept="image/*" multiple onChange={onPick} className="hidden" />
           </label>
-
           {previews.length > 0 && (
             <div className="flex gap-2 overflow-x-auto py-1">
-              {previews.map((src, i) => (
-                <img
-                  key={i}
-                  src={src}
-                  alt={`upload-${i}`}
-                  className="w-24 h-24 object-cover rounded-lg border border-slate-200"
-                />
-              ))}
+              {previews.map((src, i) => <img key={i} src={src} alt={`upload-${i}`} className="w-24 h-24 object-cover rounded-lg border border-slate-200" />)}
             </div>
           )}
-
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">要望（任意）</label>
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={2}
-              placeholder="例：掃除しやすい機種にしたい、寒冷地仕様 など"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="例：掃除しやすい機種にしたい、寒冷地仕様 など" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-
           {error && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span>
             </div>
           )}
+          <button onClick={() => run(false)} disabled={loading} className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-bold py-3 text-sm">
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+            {loading ? '診断中...' : 'この写真で診断する'}
+          </button>
+        </section>
 
-          <button
-            onClick={() => run(false)}
-            disabled={loading}
+        {result && (
+          <section className="space-y-4">
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-500">{result.category}</p>
+                  <h2 className="text-lg font-bold text-slate-900">{result.existing_device.maker} {result.existing_device.model_number}</h2>
+                  <p className="text-xs text-slate-500">推定製造年: {result.existing_device.estimated_year}</p>
+                </div>
