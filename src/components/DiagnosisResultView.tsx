@@ -35,7 +35,10 @@ function buildDocSearchUrl(maker?: string, model?: string, docType = '仕様書 
     .replace(/（.*?）/g, '')
     .trim();
   const query = [cleanMaker, cleanModel, docType].filter(Boolean).join(' ');
-  return `https://google.com{encodeURIComponent(query)}`;
+  const host = 'https://google.com';
+  const path = '/search?q=';
+　return host + path + encodeURIComponent(query);
+
 }
 
 export default function DiagnosisResultView({
@@ -114,16 +117,16 @@ export default function DiagnosisResultView({
           </div>
 
           {canSearchExisting && (
-            <div className="flex flex-wrap gap-2">
+            <div className="pt-1">
               <a
                 href={buildDocSearchUrl(existing?.maker, existing?.model_number, '仕様書 寸法図')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm hover:bg-blue-700"
               >
-                <FileText className="w-3.5 h-3.5 text-blue-600" />
+                <FileText className="w-4 h-4" />
                 既存機種の仕様書・寸法図を検索
-                <ExternalLink className="w-3 h-3 text-slate-400" />
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
           )}
@@ -252,22 +255,22 @@ export default function DiagnosisResultView({
                         href={buildDocSearchUrl(rec?.maker, rec?.model_number, '仕様書 承認図')}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-50 border border-slate-300 text-slate-700 hover:bg-slate-100"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm hover:bg-blue-700"
                       >
-                        <FileText className="w-3.5 h-3.5 text-blue-600" />
+                        <FileText className="w-4 h-4" />
                         仕様書・承認図を検索
-                        <ExternalLink className="w-3 h-3 text-slate-400" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                       {mode === 'pro' && (
                         <a
                           href={buildDocSearchUrl(rec?.maker, rec?.model_number, '施工説明書')}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-600 text-white shadow-sm hover:bg-amber-700"
                         >
-                          <Wrench className="w-3.5 h-3.5 text-amber-700" />
+                          <Wrench className="w-4 h-4" />
                           施工説明書を検索
-                          <ExternalLink className="w-3 h-3 text-amber-600" />
+                          <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
                     </div>
