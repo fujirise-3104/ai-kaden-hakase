@@ -12,7 +12,11 @@ const MAX_BYTES = 1.0 * 1024 * 1024;
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
   { id: 'レンジフード', label: 'レンジフード', guide: 'フィルター奥の銘板と引き写真' },
-  { id: 'エアコン', label: 'エアコン', guide: '室内機底面の銘板とコンセント形状' },
+  {
+    id: 'エアコン',
+    label: 'エアコン',
+    guide: '室内機・室外機の銘板（家庭用はコンセント形状、業務用は室内機全体とリモコンも）',
+  },
   { id: '食洗機', label: '食洗機', guide: 'ドア側面の銘板とキャビネット全体' },
   { id: 'トイレ', label: 'トイレ', guide: '便器側面の品番と止水栓まわり' },
   { id: '水栓・蛇口', label: '水栓・蛇口', guide: '根元の品番とシンク下（止水栓・穴）' },
@@ -55,6 +59,7 @@ async function compressImage(file: File, index: number): Promise<File> {
     URL.revokeObjectURL(url);
   }
 }
+
 export default function HomePage() {
   const [mode, setMode] = useState<'user' | 'pro'>('user');
   const [category, setCategory] = useState<CategoryType>('換気扇');
@@ -211,104 +216,50 @@ export default function HomePage() {
                     ? mode === 'user'
                       ? 'border-blue-600 bg-blue-50 text-blue-700'
                       : 'border-amber-600 bg-amber-50 text-amber-800'
-                    : 'border-slate-200 bg-white text-slate-600'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
                 {c.label}
               </button>
             ))}
           </div>
+          {guide && (
+            <div className="mt-3 text-xs bg-slate-100 text-slate-700 p-2.5 rounded-lg flex items-start gap-2">
+              <Camera className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>撮影のポイント：</strong>
+                {guide}
+              </span>
+            </div>
+          )}
         </section>
 
         <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-slate-500">STEP 2. 銘板シールと設置状況の撮影</p>
-            <span className="text-xs font-bold text-slate-500">
+            <h2 className="text-sm font-bold text-slate-500">
+              STEP 2. 写真をアップロード（最大{MAX_IMAGES}枚）
+            </h2>
+            <span className="text-xs text-slate-400">
               {images.length} / {MAX_IMAGES}枚
             </span>
           </div>
-          <p className="text-xs text-slate-500 bg-slate-100 p-2 rounded">
-            撮影のコツ：<strong>{guide}</strong>
-          </p>
-          {images.length < MAX_IMAGES && (
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
-              <Camera className="w-8 h-8 text-slate-400 mb-2" />
-              <span className="text-sm font-semibold text-slate-700">
-                タップして写真を追加（あと{MAX_IMAGES - images.length}枚まで）
-              </span>
-              <input type="file" accept="image/*" multiple onChange={onPick} className="hidden" />
-            </label>
-          )}
-          {previews.length > 0 && (
-            <div className="flex gap-3 overflow-x-auto py-2">
-              {previews.map((src, i) => (
-                <div key={src} className="relative shrink-0">
-                  <img
-                    src={src}
-                    alt={`選択画像${i + 1}`}
-                    className="w-20 h-20 object-cover rounded-lg border"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeImage(i)}
-                    aria-label="写真を削除"
-                    className="absolute -top-2 -right-2 bg-slate-800 text-white rounded-full p-1 shadow hover:bg-red-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <textarea
-            rows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="補足メモ・現場状況（任意）"
-            className="w-full rounded-lg border border-slate-300 p-2.5 text-sm"
-          />
-          {error && (
-            <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded-lg">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={loading || !images.length}
-            onClick={() => run(false)}
-            className={`w-full py-3.5 rounded-xl font-bold text-white flex items-center justify-center gap-2 ${
-              loading || !images.length
-                ? 'bg-slate-300'
-                : mode === 'user'
-                  ? 'bg-blue-600 hover:bg-blue-700'
-                  : 'bg-amber-600 hover:bg-amber-700'
-            }`}
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                診断中...
-              </>
-            ) : (
-              'この写真で診断する'
-            )}
-          </button>
-        </section>
 
-        {result && (
-          <DiagnosisResultView
-            result={result}
-            mode={mode}
-            answers={answers}
-            setAnswers={setAnswers}
-            onReDiagnose={() => run(true)}
-            loading={loading}
-            onCopyKarte={copyKarte}
-            copied={copied}
-          />
-        )}
-      </main>
-    </div>
-  );
-}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+            {previews.map((src, i) => (
+              <div
+                key={src}
+                className="relative aspect-square rounded-lg overflow-hidden border bg-slate-100"
+              >
+                <img src={src} alt={`選択写真 ${i + 1}`} className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removeImage(i)}
+                  aria-label="写真を削除"
+                  className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-1 hover:bg-black"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+
+            {images.length < MAX_IMAGES && (
