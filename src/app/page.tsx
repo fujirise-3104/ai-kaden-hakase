@@ -188,7 +188,7 @@ export default function HomePage() {
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-slate-500">{result.category}</p>
-                  <h2 className="text-lg font-bold text-slate-900">{result.existing_device.maker} {result.existing_device.model_number}</h2>
-                  <p className="text-xs text-slate-500">推定製造年: {result.existing_device.estimated_year}</p>
+                  <p className="text-xs text-slate-500">{result.category} / 推定 {result.existing_device.estimated_year}</p>
+                  <h2 className="text-lg font-bold">{result.existing_device.maker} {result.existing_device.model_number}</h2>
                 </div>
+                <button onClick={copyKarte} className="flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-bold">
