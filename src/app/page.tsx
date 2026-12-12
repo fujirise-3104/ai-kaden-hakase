@@ -81,7 +81,7 @@ export default function HomePage() {
     };
   }, []);
 
-  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPick = async (e: any) => {
     if (!e.target.files?.length) return;
     const remaining = MAX_IMAGES - images.length;
     if (remaining <= 0) {
@@ -89,7 +89,7 @@ export default function HomePage() {
       e.target.value = '';
       return;
     }
-    const selected = Array.from(e.target.files);
+    const selected: File[] = Array.from(e.target.files);
     const raw = selected.slice(0, remaining);
     setError(selected.length > remaining ? '最大5枚までのため一部のみ追加しました' : null);
     try {
@@ -173,26 +173,28 @@ export default function HomePage() {
     ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50'
     : 'w-full py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50';
 
-  const headerNode = React.createElement(
+  const h = React.createElement;
+
+  const headerNode = h(
     'header',
     { className: 'sticky top-0 z-10 bg-white border-b px-4 py-3 shadow-sm' },
-    React.createElement(
+    h(
       'div',
       { className: 'max-w-3xl mx-auto flex items-center justify-between' },
-      React.createElement(
+      h(
         'div',
         { className: 'flex items-center gap-2' },
-        React.createElement('img', {
+        h('img', {
           src: '/hakase.jpg',
           alt: '設備博士',
           className: 'w-9 h-9 rounded-full object-cover border',
         }),
-        React.createElement('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')
+        h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')
       ),
-      React.createElement(
+      h(
         'div',
         { className: 'flex bg-slate-100 p-1 rounded-lg border' },
-        React.createElement(
+        h(
           'button',
           {
             type: 'button',
@@ -201,10 +203,10 @@ export default function HomePage() {
               ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white'
               : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600',
           },
-          React.createElement(Home, { className: 'w-3.5 h-3.5' }),
+          h(Home, { className: 'w-3.5 h-3.5' }),
           '一般モード'
         ),
-        React.createElement(
+        h(
           'button',
           {
             type: 'button',
@@ -213,26 +215,22 @@ export default function HomePage() {
               ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white'
               : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600',
           },
-          React.createElement(Wrench, { className: 'w-3.5 h-3.5' }),
+          h(Wrench, { className: 'w-3.5 h-3.5' }),
           'プロ(業者)'
         )
       )
     )
   );
 
-  const step1Node = React.createElement(
+  const step1Node = h(
     'section',
     { className: 'bg-white p-5 rounded-xl border shadow-sm' },
-    React.createElement(
-      'h2',
-      { className: 'text-sm font-bold text-slate-500 mb-3' },
-      'STEP 1. 交換する機器を選択'
-    ),
-    React.createElement(
+    h('h2', { className: 'text-sm font-bold text-slate-500 mb-3' }, 'STEP 1. 交換する機器を選択'),
+    h(
       'div',
       { className: 'grid grid-cols-3 gap-2' },
       CATEGORIES.map((c) =>
-        React.createElement(
+        h(
           'button',
           {
             key: c.id,
@@ -253,19 +251,19 @@ export default function HomePage() {
 
   const previewNode =
     previews.length > 0
-      ? React.createElement(
+      ? h(
           'div',
           { className: 'grid grid-cols-3 sm:grid-cols-5 gap-2' },
           previews.map((src, i) =>
-            React.createElement(
+            h(
               'div',
               { key: src, className: 'relative aspect-square rounded-lg overflow-hidden border' },
-              React.createElement('img', {
+              h('img', {
                 src,
                 alt: '写真' + (i + 1),
                 className: 'w-full h-full object-cover',
               }),
-              React.createElement(
+              h(
                 'button',
                 {
                   type: 'button',
@@ -273,3 +271,16 @@ export default function HomePage() {
                   className: 'absolute top-1 right-1 bg-black/60 text-white rounded-full p-1',
                   'aria-label': '写真を削除',
                 },
+                h(X, { className: 'w-3.5 h-3.5' })
+              )
+            )
+          )
+        )
+      : null;
+
+  const step2Node = h(
+    'section',
+    { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' },
+    h(
+      'div',
+      { className: 'flex items-center justify-between' },
