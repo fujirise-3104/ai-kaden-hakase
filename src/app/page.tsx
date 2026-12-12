@@ -66,7 +66,6 @@ export default function HomePage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
   const previewsRef = useRef<string[]>([]);
   useEffect(() => { previewsRef.current = previews; }, [previews]);
   useEffect(() => () => { previewsRef.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
@@ -134,14 +133,7 @@ export default function HomePage() {
     const rec = result.recommendations[0];
     const parts = rec?.pro_view.required_optional_parts.map((p) => p.part_name).join(' / ') || 'なし';
     const warns = rec?.pro_view.installation_warnings.join(' / ') || 'なし';
-    const lines = [
-      '【設備博士】',
-      '品目: ' + result.category,
-      '既存: ' + result.existing_device.maker + ' ' + result.existing_device.model_number,
-      '推奨: ' + (rec ? rec.maker + ' ' + rec.model_number : '要確認'),
-      '部材: ' + parts,
-      '注意: ' + warns,
-    ];
+    const lines = ['【設備博士】', '品目: ' + result.category, '既存: ' + result.existing_device.maker + ' ' + result.existing_device.model_number, '推奨: ' + (rec ? rec.maker + ' ' + rec.model_number : '要確認'), '部材: ' + parts, '注意: ' + warns];
     navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
