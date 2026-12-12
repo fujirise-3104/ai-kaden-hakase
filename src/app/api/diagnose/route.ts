@@ -31,6 +31,43 @@ const ALLOWED_DISHWASHER_MODELS = new Set(
   DISHWASHER_CANDIDATES.map((item) => item.model_number)
 );
 
+const VENTILATION_RULES = [
+  { label: '厨房・飲食店キッチン', pattern: /厨房|飲食|キッチン|調理/, ach: 30, defaultHeight: 2.7 },
+  { label: '浴室・洗面脱衣所', pattern: /浴室|風呂|ユニットバス|洗面|脱衣/, ach: 8, defaultHeight: 2.2 },
+  { label: 'トイレ', pattern: /トイレ|便所|手洗/, ach: 8, defaultHeight: 2.4 },
+  { label: '事務所・店舗', pattern: /事務所|オフィス|店舗|会議室/, ach: 5, defaultHeight: 2.7 },
+  { label: '居室・寝室（24時間換気）', pattern: /居室|寝室|リビング|洋室|和室|24時間/, ach: 0.5, defaultHeight: 2.4 },
+];
+
+function buildVentilationCalcNote(category: string, text: string): string {
+  if (category !== '換気扇') return '';
+
+  const areaSqmMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|㎡|平米)/i);
+  const joMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:帖|畳)/);
+  const tsuboMatch = text.match(/(\d+(?:\.\d+)?)\s*坪/);
+
+  let areaSqm: number | null = null;
+  if (areaSqmMatch) areaSqm = Number(areaSqmMatch[1]);
+  else if (joMatch) areaSqm = Number(joMatch[1]) * 1.65;
+  else if (tsuboMatch) areaSqm = Number(tsuboMatch[1]) * 3.3;
+
+  const rule = VENTILATION_RULES.find((item) => item.pattern.test(text));
+  if (!areaSqm || !rule) {
+    return '換気計算ステータス: 部屋の広さまたは用途が未入力のため自動計算なし。風量選定が必要なら missing_info_questions で広さ（帖/㎡）・天井高・用途を確認すること。';
+  }
+
+  const heightMatch = text.match(/天井高?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*m/i);
+  const heightM = heightMatch ? Number(heightMatch[1]) : rule.defaultHeight;
+  const requiredCmh = Math.ceil(areaSqm * heightM * rule.ach);
+  const recommendedCmh = Math.ceil(requiredCmh * 1.15);
+
+  return [
+    `換気計算結果（サーバー計算済み・用途: ${rule.label}）:`,
+    `床面積 約${areaSqm.toFixed(1)}㎡ × 天井高 ${heightM}m × 換気回数 ${rule.ach}回/h = 必要風量 ${requiredCmh} m³/h`,
+    `ダクト抵抗余裕込み（1.15倍）の推奨風量目安: ${recommendedCmh} m³/h 以上（有圧換気扇の場合は50Hz/60Hz差も確認すること）`,
+  ].join('\n');
+}
+
 const DISHWASHER_PROMPT_RULE = [
   '4. 食洗機: ビルトイン食洗機か卓上型(据置型)かを自動判別すること。',
   '   - ビルトインの場合: 幅(45/60cm)、開閉(スライド/フロント)、深さ(ディープ/ミドル・浅型)、天板奥行(60cm/65cm以上)、下部収納有無、ドアパネル/ドア面材を確認すること。',
@@ -47,7 +84,7 @@ const SYSTEM_PROMPT = [
   'ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主・店舗オーナー）向けのわかりやすい解説と、施工業者（プロ）向けの正確な後継機種・必要別売部材・施工注意点・追加確認事項を解析・出力してください。',
   '',
   '# 品目別必須チェックポイント',
-  '1. 換気扇: 住宅用(天井埋込形・パイプファン・一般換気扇)か業務用・産業用の「有圧換気扇」かを自動判別すること。',
+  '1. 換気扇: 住宅用(天井埋込形・パイプファン・一般換気扇)か業務用・産業用の「有圧換気扇」かを自動判別すること。サーバーから換気計算結果が渡された場合は、その推奨風量（m³/h）を満たす機種を選定し、解説にも風量根拠を含めること。',
   '   - 住宅用の場合: 開口寸法(175角/240角等)、ダクト径(φ100/150)、室数(1/2/3室)、電源(プラグ/直結)、浴室/トイレ/居室区分。',
   '   - 有圧換気扇の場合: 羽根径(20/25/30/35/40/50/60cm等)、電源(単相100V/三相200V動力)と周波数(50Hz/60Hz)、極数(4P/6P等)、排気専用か給気形か、設置環境仕様(標準/厨房用/防爆形/耐塩害・耐湿/低騒音)、別売部材(ウェザーカバー・電気式/風圧式シャッター・防火ダンパー・防鳥網/防虫網・取付枠)の有無と材質(鋼板/ステンレス)。',
   '2. レンジフード: 間口(600/750/900mm)、ファン種別(プロペラ⇔シロッコ)、幕板高さ、排気方向、連動有無。プロペラからの取替時はリニューアルキット必須。',
@@ -64,7 +101,7 @@ const SYSTEM_PROMPT = [
   '9. エコキュート: 貯湯タンク容量(370L/460L等)と形状(角型/薄型)、給湯タイプ(フルオート/オート/給湯専用)、水圧(標準/高圧)、仕様(一般地/寒冷地/耐塩害・耐重塩害)、貯湯タンクとヒートポンプ両方の銘板型番、設置場所と搬入経路(幅・段差・狭小地)、基礎状態とアンカー、脚部カバー・リモコン型番、逃し弁・減圧弁・ドレン排水経路、分電盤ブレーカー容量と200V配線。',
   '',
   '# 出力ルール',
-  '- 不明な現場条件（換気扇の開口寸法や有圧換気扇の電源・周波数・ウェザーカバー/シャッター有無、排水芯や取付穴径、ガス種やPS排気方向、小便器自動水栓の露出/埋込や電源方式・給水口径、業務用エアコンの馬力・電源・パネル/リモコン種別・マルチ構成、ポンプの電源・周波数・井戸深さや配管口径など）は推測で断定せず missing_info_questions に含めること。',
+  '- 不明な現場条件（換気扇の開口寸法・部屋の広さ/用途や有圧換気扇の電源・周波数・ウェザーカバー/シャッター有無、排水芯や取付穴径、ガス種やPS排気方向、小便器自動水栓の露出/埋込や電源方式・給水口径、業務用エアコンの馬力・電源・パネル/リモコン種別・マルチ構成、ポンプの電源・周波数・井戸深さや配管口径など）は推測で断定せず missing_info_questions に含めること。',
   '- 銘板が不鮮明で型番を断定できない場合は model_number を "特定不可" とし、confidence_score を 0.4 以下にすること。',
   '- 末尾の枝番・色記号まで確信がない型番は無理に断定せず、シリーズ名＋「（要メーカー適合表確認）」と明記すること（ただし食洗機は上記許可リスト内の型番をそのまま使用すること）。',
   '- 価格・希望小売価格は断定せず「目安」として幅を持たせること。',
@@ -203,65 +240,3 @@ async function generateWithRetry(
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
       return await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: [userPrompt, ...imageParts],
-        config: {
-          systemInstruction: SYSTEM_PROMPT,
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-          maxOutputTokens: 8192,
-        },
-      });
-    } catch (error) {
-      lastError = error;
-      if (!isRetryableError(error) || attempt === MAX_RETRIES) {
-        throw error;
-      }
-      const jitter = Math.floor(Math.random() * 250);
-      const delay = BASE_RETRY_DELAY_MS * 2 ** attempt + jitter;
-      console.warn(
-        `Gemini temporary error (attempt ${attempt + 1}), retrying in ${delay}ms`
-      );
-      await sleep(delay);
-    }
-  }
-
-  throw lastError;
-}
-
-export async function POST(req: NextRequest) {
-  try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'サーバー設定エラー: GEMINI_API_KEY が未設定です' },
-        { status: 500 }
-      );
-    }
-
-    const formData = await req.formData();
-    const category = String(formData.get('category') ?? '未選択');
-    const note = String(formData.get('note') ?? '').trim();
-    const answers = String(formData.get('answers') ?? '').trim();
-    const files = formData
-      .getAll('images')
-      .filter((item): item is File => item instanceof File && item.size > 0);
-
-    if (files.length === 0) {
-      return NextResponse.json(
-        { error: '画像を1枚以上アップロードしてください' },
-        { status: 400 }
-      );
-    }
-
-    if (files.length > MAX_IMAGES) {
-      return NextResponse.json(
-        { error: `画像は最大${MAX_IMAGES}枚までです` },
-        { status: 400 }
-      );
-    }
-
-    const oversized = files.find((file) => file.size > MAX_IMAGE_BYTES);
-    if (oversized) {
-      return NextResponse.json(
-        { error: '1枚あたり4MB以下の画像にしてください' },
