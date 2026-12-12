@@ -8,9 +8,7 @@ import DiagnosisResultView from '@/components/DiagnosisResultView';
 const MAX_IMAGES = 5;
 const MAX_SIDE = 1280;
 const MAX_BYTES = 1048576;
-
-const VENTILATION_MEMO_HINT =
-  '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+const HINT = '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
 
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
@@ -47,9 +45,7 @@ async function compressImage(file: File, index: number): Promise<File> {
         blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', q));
         if (blob && blob.size <= MAX_BYTES) break;
       }
-      return blob
-        ? new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', { type: 'image/jpeg' })
-        : file;
+      return blob ? new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', { type: 'image/jpeg' }) : file;
     } finally {
       c.width = 0;
       c.height = 0;
@@ -72,31 +68,23 @@ export default function HomePage() {
   const [copied, setCopied] = useState(false);
 
   const previewsRef = useRef<string[]>([]);
-  useEffect(() => {
-    previewsRef.current = previews;
-  }, [previews]);
-  useEffect(() => {
-    return () => {
-      previewsRef.current.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, []);
+  useEffect(() => { previewsRef.current = previews; }, [previews]);
+  useEffect(() => () => { previewsRef.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
 
   const onPick = async (e: any) => {
     if (!e.target.files?.length) return;
-    const remaining = MAX_IMAGES - images.length;
-    if (remaining <= 0) {
+    const rem = MAX_IMAGES - images.length;
+    if (rem <= 0) {
       setError('写真は最大5枚までです');
       e.target.value = '';
       return;
     }
-    const selected: File[] = Array.from(e.target.files);
-    const raw = selected.slice(0, remaining);
-    setError(selected.length > remaining ? '最大5枚までのため一部のみ追加しました' : null);
+    const sel: File[] = Array.from(e.target.files);
+    const raw = sel.slice(0, rem);
+    setError(sel.length > rem ? '最大5枚までのため一部のみ追加しました' : null);
     try {
       const added: File[] = [];
-      for (let i = 0; i < raw.length; i++) {
-        added.push(await compressImage(raw[i], images.length + i));
-      }
+      for (let i = 0; i < raw.length; i++) added.push(await compressImage(raw[i], images.length + i));
       setImages((p) => [...p, ...added]);
       setPreviews((p) => [...p, ...added.map((f) => URL.createObjectURL(f))]);
     } catch (err) {
@@ -106,14 +94,14 @@ export default function HomePage() {
     }
   };
 
-  const removeImage = (index: number) => {
-    if (previews[index]) URL.revokeObjectURL(previews[index]);
-    setImages((p) => p.filter((_, i) => i !== index));
-    setPreviews((p) => p.filter((_, i) => i !== index));
+  const removeImage = (idx: number) => {
+    if (previews[idx]) URL.revokeObjectURL(previews[idx]);
+    setImages((p) => p.filter((_, i) => i !== idx));
+    setPreviews((p) => p.filter((_, i) => i !== idx));
     setError(null);
   };
 
-  const run = async (withAnswers: boolean) => {
+  const run = async (withAns: boolean) => {
     if (!images.length) return setError('写真を1枚以上選んでください。');
     setLoading(true);
     setError(null);
@@ -121,13 +109,9 @@ export default function HomePage() {
       const fd = new FormData();
       fd.append('category', category);
       fd.append('note', note);
-      if (withAnswers && result?.missing_info_questions?.length) {
+      if (withAns && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
-          .map((q, i) =>
-            answers[i]
-              ? '- ' + (mode === 'pro' ? q.question_for_pro : q.question_for_user) + ': ' + answers[i]
-              : ''
-          )
+          .map((q, i) => (answers[i] ? '- ' + (mode === 'pro' ? q.question_for_pro : q.question_for_user) + ': ' + answers[i] : ''))
           .filter(Boolean)
           .join('\n');
         if (lines) fd.append('answers', lines);
@@ -163,61 +147,31 @@ export default function HomePage() {
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const guide = CATEGORIES.find((c) => c.id === category)?.guide;
+  const h = React.createElement;
   const isUser = mode === 'user';
-  const memoPlaceholder =
-    category === '換気扇'
-      ? '補足メモ・現場状況（' + VENTILATION_MEMO_HINT + '）'
-      : '補足メモ・現場状況（任意）';
-  const submitClass = isUser
+  const guide = CATEGORIES.find((c) => c.id === category)?.guide;
+  const ph = category === '換気扇' ? '補足メモ・現場状況（' + HINT + '）' : '補足メモ・現場状況（任意）';
+  const btnCls = isUser
     ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50'
     : 'w-full py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50';
-  const h = React.createElement;
 
-  const headerNode = h(
+  const header = h(
     'header',
     { className: 'sticky top-0 z-10 bg-white border-b px-4 py-3 shadow-sm' },
     h(
       'div',
       { className: 'max-w-3xl mx-auto flex items-center justify-between' },
-      h(
-        'div',
-        { className: 'flex items-center gap-2' },
-        h('img', { src: '/hakase.jpg', alt: '設備博士', className: 'w-9 h-9 rounded-full object-cover border' }),
-        h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')
-      ),
+      h('div', { className: 'flex items-center gap-2' }, h('img', { src: '/hakase.jpg', alt: '設備博士', className: 'w-9 h-9 rounded-full object-cover border' }), h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')),
       h(
         'div',
         { className: 'flex bg-slate-100 p-1 rounded-lg border' },
-        h(
-          'button',
-          {
-            type: 'button',
-            onClick: () => setMode('user'),
-            className: isUser
-              ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white'
-              : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600',
-          },
-          h(Home, { className: 'w-3.5 h-3.5' }),
-          '一般モード'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            onClick: () => setMode('pro'),
-            className: !isUser
-              ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white'
-              : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600',
-          },
-          h(Wrench, { className: 'w-3.5 h-3.5' }),
-          'プロ(業者)'
-        )
+        h('button', { type: 'button', onClick: () => setMode('user'), className: isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600' }, h(Home, { className: 'w-3.5 h-3.5' }), '一般モード'),
+        h('button', { type: 'button', onClick: () => setMode('pro'), className: !isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600' }, h(Wrench, { className: 'w-3.5 h-3.5' }), 'プロ(業者)')
       )
     )
   );
 
-  const step1Node = h(
+  const step1 = h(
     'section',
     { className: 'bg-white p-5 rounded-xl border shadow-sm' },
     h('h2', { className: 'text-sm font-bold text-slate-500 mb-3' }, 'STEP 1. 交換する機器を選択'),
@@ -225,54 +179,32 @@ export default function HomePage() {
       'div',
       { className: 'grid grid-cols-3 gap-2' },
       CATEGORIES.map((c) =>
-        h(
-          'button',
-          {
-            key: c.id,
-            type: 'button',
-            onClick: () => setCategory(c.id),
-            className:
-              category === c.id
-                ? isUser
-                  ? 'py-2.5 px-2 rounded-lg text-sm font-bold border-2 border-blue-600 bg-blue-50 text-blue-700'
-                  : 'py-2.5 px-2 rounded-lg text-sm font-bold border-2 border-amber-600 bg-amber-50 text-amber-700'
-                : 'py-2.5 px-2 rounded-lg text-sm font-bold border border-slate-200 bg-white text-slate-700',
-          },
-          c.label
-        )
+        h('button', { key: c.id, type: 'button', onClick: () => setCategory(c.id), className: category === c.id ? (isUser ? 'py-2.5 px-2 rounded-lg text-sm font-bold border-2 border-blue-600 bg-blue-50 text-blue-700' : 'py-2.5 px-2 rounded-lg text-sm font-bold border-2 border-amber-600 bg-amber-50 text-amber-700') : 'py-2.5 px-2 rounded-lg text-sm font-bold border border-slate-200 bg-white text-slate-700' }, c.label)
       )
     )
   );
 
-  const previewNode =
-    previews.length > 0
-      ? h(
-          'div',
-          { className: 'grid grid-cols-3 sm:grid-cols-5 gap-2' },
-          previews.map((src, i) =>
-            h(
-              'div',
-              { key: src, className: 'relative aspect-square rounded-lg overflow-hidden border' },
-              h('img', { src, alt: '写真' + (i + 1), className: 'w-full h-full object-cover' }),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  onClick: () => removeImage(i),
-                  className: 'absolute top-1 right-1 bg-black/60 text-white rounded-full p-1',
-                  'aria-label': '写真を削除',
-                },
-                h(X, { className: 'w-3.5 h-3.5' })
-              )
-            )
+  const thumbs = previews.length
+    ? h(
+        'div',
+        { className: 'grid grid-cols-3 sm:grid-cols-5 gap-2' },
+        previews.map((src, i) =>
+          h(
+            'div',
+            { key: src, className: 'relative aspect-square rounded-lg overflow-hidden border' },
+            h('img', { src, alt: '写真' + (i + 1), className: 'w-full h-full object-cover' }),
+            h('button', { type: 'button', onClick: () => removeImage(i), className: 'absolute top-1 right-1 bg-black/60 text-white rounded-full p-1', 'aria-label': '写真を削除' }, h(X, { className: 'w-3.5 h-3.5' }))
           )
         )
-      : null;
+      )
+    : null;
 
-  const step2Node = h(
+  const step2 = h(
     'section',
     { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' },
-    h(
-      'div',
-      { className: 'flex items-center justify-between' },
-      h('h2', { className: 'text-sm font-bold text-slate-500' }, 'STEP 2. 銘板シールと設置状況の撮影'),
+    h('div', { className: 'flex items-center justify-between' }, h('h2', { className: 'text-sm font-bold text-slate-500' }, 'STEP 2. 銘板シールと設置状況の撮影'), h('span', { className: 'text-xs text-slate-500' }, images.length + ' / 5枚')),
+    guide ? h('p', { className: 'text-xs text-slate-600 bg-slate-50 border rounded-lg px-3 py-2' }, '撮影のコツ：' + guide) : null,
+    h('label', { className: 'flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50' }, h(Camera, { className: 'w-7 h-7 text-slate-400 mb-1' }), h('span', { className: 'text-sm font-bold text-slate-600' }, 'タップして写真を追加（あと' + (5 - images.length) + '枚まで）'), h('input', { type: 'file', accept: 'image/*', multiple: true, onChange: onPick, className: 'hidden' })),
+    thumbs,
+    h('textarea', { value: note, onChange: (e: any) => setNote(e.target.value), rows: 3, placeholder: ph, className: 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm' }),
+    category === '換気扇' ? h('p', { className: 'text-xs text-slate-600' }, HINT) : null,
