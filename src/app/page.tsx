@@ -8,7 +8,7 @@ import DiagnosisResultView from '@/components/DiagnosisResultView';
 const MAX_IMAGES = 5;
 const MAX_SIDE = 1280;
 const MAX_BYTES = 1048576;
-const VENTILATION_MEMO_HINT =
+const VENTILATION_HINT =
   '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
 
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
@@ -37,25 +37,26 @@ async function compressImage(file: File, index: number): Promise<File> {
       el.onerror = () => rej(new Error('読込失敗'));
       el.src = url;
     });
-    const s = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.width * s));
-    c.height = Math.max(1, Math.round(img.height * s));
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
     try {
-      const ctx = c.getContext('2d');
+      const ctx = canvas.getContext('2d');
       if (!ctx) return file;
-      ctx.drawImage(img, 0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       let blob: Blob | null = null;
       for (let q = 0.78; q >= 0.42; q -= 0.12) {
-        blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', q));
+        blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', q));
         if (blob && blob.size <= MAX_BYTES) break;
       }
-      return blob
-        ? new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', { type: 'image/jpeg' })
-        : file;
+      if (!blob) return file;
+      return new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', {
+        type: 'image/jpeg',
+      });
     } finally {
-      c.width = 0;
-      c.height = 0;
+      canvas.width = 0;
+      canvas.height = 0;
     }
   } finally {
     URL.revokeObjectURL(url);
@@ -94,7 +95,7 @@ export default function HomePage() {
     }
     const selected = Array.from(e.target.files);
     const raw = selected.slice(0, remaining);
-    setError(selected.length > remaining ? '最大5枚までのため、一部のみ追加しました' : null);
+    setError(selected.length > remaining ? '最大5枚までのため一部のみ追加しました' : null);
     try {
       const added: File[] = [];
       for (let i = 0; i < raw.length; i++) {
@@ -126,11 +127,11 @@ export default function HomePage() {
       fd.append('note', note);
       if (withAnswers && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
-          .map((q, i) =>
-            answers[i]
-              ? '- ' + (mode === 'pro' ? q.question_for_pro : q.question_for_user) + ': ' + answers[i]
-              : ''
-          )
+          .map((q, i) => {
+            if (!answers[i]) return '';
+            const label = mode === 'pro' ? q.question_for_pro : q.question_for_user;
+            return '- ' + label + ': ' + answers[i];
+          })
           .filter(Boolean)
           .join('\n');
         if (lines) fd.append('answers', lines);
@@ -151,17 +152,18 @@ export default function HomePage() {
   const copyKarte = () => {
     if (!result) return;
     const rec = result.recommendations[0];
-    const parts = rec?.pro_view.required_optional_parts.map((p) => p.part_name).join(' / ') || 'なし';
+    const parts =
+      rec?.pro_view.required_optional_parts.map((p) => p.part_name).join(' / ') || 'なし';
     const warns = rec?.pro_view.installation_warnings.join(' / ') || 'なし';
-    const lines = [
+    const text = [
       '【設備博士】',
       '品目: ' + result.category,
       '既存: ' + result.existing_device.maker + ' ' + result.existing_device.model_number,
       '推奨: ' + (rec ? rec.maker + ' ' + rec.model_number : '要確認'),
       '部材: ' + parts,
       '注意: ' + warns,
-    ];
-    navigator.clipboard.writeText(lines.join('\n'));
+    ].join('\n');
+    navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -170,7 +172,7 @@ export default function HomePage() {
   const isUser = mode === 'user';
   const memoPlaceholder =
     category === '換気扇'
-      ? '補足メモ・現場状況（' + VENTILATION_MEMO_HINT + '）'
+      ? '補足メモ・現場状況（' + VENTILATION_HINT + '）'
       : '補足メモ・現場状況（任意）';
   const submitClass = isUser
     ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50'
@@ -254,5 +256,3 @@ export default function HomePage() {
           ) : null}
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
             <Camera className="w-7 h-7 text-slate-400 mb-1" />
-            <span className="text-sm font-bold text-slate-600">
-              タップして写真を追加（あと{MAX_IMAGES - images.length}枚まで）
