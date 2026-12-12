@@ -172,7 +172,6 @@ export default function HomePage() {
   const submitClass = isUser
     ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50'
     : 'w-full py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50';
-
   const h = React.createElement;
 
   const headerNode = h(
@@ -184,11 +183,7 @@ export default function HomePage() {
       h(
         'div',
         { className: 'flex items-center gap-2' },
-        h('img', {
-          src: '/hakase.jpg',
-          alt: '設備博士',
-          className: 'w-9 h-9 rounded-full object-cover border',
-        }),
+        h('img', { src: '/hakase.jpg', alt: '設備博士', className: 'w-9 h-9 rounded-full object-cover border' }),
         h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')
       ),
       h(
@@ -258,11 +253,7 @@ export default function HomePage() {
             h(
               'div',
               { key: src, className: 'relative aspect-square rounded-lg overflow-hidden border' },
-              h('img', {
-                src,
-                alt: '写真' + (i + 1),
-                className: 'w-full h-full object-cover',
-              }),
+              h('img', { src, alt: '写真' + (i + 1), className: 'w-full h-full object-cover' }),
               h(
                 'button',
                 {
@@ -284,3 +275,4 @@ export default function HomePage() {
     h(
       'div',
       { className: 'flex items-center justify-between' },
+      h('h2', { className: 'text-sm font-bold text-slate-500' }, 'STEP 2. 銘板シールと設置状況の撮影'),
