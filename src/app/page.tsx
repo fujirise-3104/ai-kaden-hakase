@@ -158,3 +158,7 @@ export default function HomePage() {
   const hintEl = category === '換気扇' ? h('p', { className: 'text-xs text-slate-600' }, HINT) : null;
   const errEl = error ? h('p', { className: 'text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2' }, error) : null;
   const submitBtn = h('button', { type: 'button', onClick: () => run(false), disabled: loading, className: btnCls }, loading ? '診断中...' : 'この写真で診断する');
+  const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
+  const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
+  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-20' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode));
+}
