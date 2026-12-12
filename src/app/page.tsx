@@ -16,7 +16,7 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   {
     id: '換気扇',
     label: '換気扇',
-    guide: `カバー内の銘板シールと天井全体（補足メモ${VENTILATION_MEMO_HINT}）`,
+    guide: 'カバー内の銘板シールと天井全体（補足メモ例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m）',
   },
   { id: 'レンジフード', label: 'レンジフード', guide: 'フィルター奥の銘板と引き写真' },
   {
@@ -262,4 +262,3 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={() => removeImage(i)}
-                    className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1"
