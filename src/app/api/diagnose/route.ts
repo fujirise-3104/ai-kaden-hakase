@@ -239,4 +239,133 @@ async function generateWithRetry(
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      return await ai.models.generateContent({
+        return await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [userPrompt, ...imageParts],
+        config: {
+          systemInstruction: SYSTEM_PROMPT,
+          responseMimeType: 'application/json',
+          temperature: 0.2,
+          maxOutputTokens: 8192,
+        },
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableError(error) || attempt === MAX_RETRIES) {
+        throw error;
+      }
+      const jitter = Math.floor(Math.random() * 250);
+      const delay = BASE_RETRY_DELAY_MS * 2 ** attempt + jitter;
+      console.warn(
+        `Gemini temporary error (attempt ${attempt + 1}), retrying in ${delay}ms`
+      );
+      await sleep(delay);
+    }
+  }
+
+  throw lastError;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'サーバー設定エラー: GEMINI_API_KEY が未設定です' },
+        { status: 500 }
+      );
+    }
+
+    const formData = await req.formData();
+    const category = String(formData.get('category') ?? '未選択');
+    const note = String(formData.get('note') ?? '').trim();
+    const answers = String(formData.get('answers') ?? '').trim();
+    const files = formData
+      .getAll('images')
+      .filter((item): item is File => item instanceof File && item.size > 0);
+
+    if (files.length === 0) {
+      return NextResponse.json(
+        { error: '画像を1枚以上アップロードしてください' },
+        { status: 400 }
+      );
+    }
+
+    if (files.length > MAX_IMAGES) {
+      return NextResponse.json(
+        { error: `画像は最大${MAX_IMAGES}枚までです` },
+        { status: 400 }
+      );
+    }
+
+    const oversized = files.find((file) => file.size > MAX_IMAGE_BYTES);
+    if (oversized) {
+      return NextResponse.json(
+        { error: '1枚あたり4MB以下の画像にしてください' },
+        { status: 400 }
+      );
+    }
+
+    const imageParts = await Promise.all(
+      files.map(async (file) => {
+        const arrayBuffer = await file.arrayBuffer();
+        return {
+          inlineData: {
+            data: Buffer.from(arrayBuffer).toString('base64'),
+            mimeType: file.type || 'image/jpeg',
+          },
+        };
+      })
+    );
+
+    const ventilationNote = buildVentilationCalcNote(
+      category,
+      `${note}\n${answers}`
+    );
+
+    const userPrompt = [
+      `選択された品目: ${category}`,
+      `ユーザー・現場からの補足メモ: ${note || 'なし'}`,
+      answers ? `追加確認への回答:\n${answers}` : '',
+      ventilationNote,
+      '添付写真から既存機器を特定し、後継機種と必要部材を判定してください。',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await generateWithRetry(ai, userPrompt, imageParts);
+
+    const jsonText = response.text;
+    if (!jsonText) {
+      return NextResponse.json(
+        {
+          error:
+            'AIから空の応答が返りました。写真を撮り直して再試行してください',
+        },
+        { status: 502 }
+      );
+    }
+
+    let parsedData: unknown;
+    try {
+      parsedData = parseModelJson(jsonText);
+    } catch {
+      console.error('Invalid JSON from Gemini:', jsonText);
+      return NextResponse.json(
+        { error: 'AIの応答形式を解析できませんでした。再試行してください' },
+        { status: 502 }
+      );
+    }
+
+    const sanitized = sanitizeDishwasherResult(parsedData, category);
+    return NextResponse.json(sanitized);
+  } catch (error) {
+    console.error('Diagnose API error:', error);
+    return NextResponse.json(
+      { error: '診断処理中にエラーが発生しました' },
+      { status: 500 }
+    );
+  }
+}
+   
