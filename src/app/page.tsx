@@ -25,6 +25,9 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
 ];
 
+const VENTILATION_MEMO_HINT =
+  '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   const url = URL.createObjectURL(file);
@@ -215,8 +218,8 @@ export default function HomePage() {
                   category === c.id
                     ? mode === 'user'
                       ? 'border-blue-600 bg-blue-50 text-blue-700'
-                      : 'border-amber-600 bg-amber-50 text-amber-800'
-                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                      : 'border-amber-600 bg-amber-50 text-amber-700'
+                    : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
                 {c.label}
@@ -224,42 +227,36 @@ export default function HomePage() {
             ))}
           </div>
           {guide && (
-            <div className="mt-3 text-xs bg-slate-100 text-slate-700 p-2.5 rounded-lg flex items-start gap-2">
-              <Camera className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-              <span>
-                <strong>撮影のポイント：</strong>
-                {guide}
-              </span>
-            </div>
+            <p className="mt-3 text-xs text-slate-600 bg-slate-50 border rounded-lg px-3 py-2">
+              撮影のコツ：{guide}
+            </p>
           )}
         </section>
 
         <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-500">
-              STEP 2. 写真をアップロード（最大{MAX_IMAGES}枚）
-            </h2>
-            <span className="text-xs text-slate-400">
-              {images.length} / {MAX_IMAGES}枚
-            </span>
-          </div>
+          <h2 className="text-sm font-bold text-slate-500">
+            STEP 2. 写真アップロード（最大{MAX_IMAGES}枚）
+          </h2>
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-            {previews.map((src, i) => (
-              <div
-                key={src}
-                className="relative aspect-square rounded-lg overflow-hidden border bg-slate-100"
-              >
-                <img src={src} alt={`選択写真 ${i + 1}`} className="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => removeImage(i)}
-                  aria-label="写真を削除"
-                  className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-1 hover:bg-black"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
+          <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
+            <Camera className="w-7 h-7 text-slate-400 mb-1" />
+            <span className="text-sm font-bold text-slate-600">写真を選ぶ / 撮影する</span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={onPick}
+              className="hidden"
+            />
+          </label>
 
-            {images.length < MAX_IMAGES && (
+          {previews.length > 0 && (
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              {previews.map((src, i) => (
+                <div key={src} className="relative aspect-square rounded-lg overflow-hidden border">
+                  <img src={src} alt={`写真${i + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(i)}
+                    className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1"
+                    aria-label="写真を削除"
