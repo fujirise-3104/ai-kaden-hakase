@@ -8,12 +8,17 @@ import DiagnosisResultView from '@/components/DiagnosisResultView';
 const MAX_IMAGES = 5;
 const MAX_SIDE = 1280;
 const MAX_BYTES = 1048576;
-const HINT = '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+const VENTILATION_MEMO_HINT =
+  '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
 
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
   { id: 'レンジフード', label: 'レンジフード', guide: 'フィルター奥の銘板と引き写真' },
-  { id: 'エアコン', label: 'エアコン', guide: '室内機・室外機の銘板（家庭用はコンセント、業務用は全体とリモコンも）' },
+  {
+    id: 'エアコン',
+    label: 'エアコン',
+    guide: '室内機・室外機の銘板（家庭用はコンセント形状、業務用は室内機全体とリモコンも）',
+  },
   { id: '食洗機', label: '食洗機', guide: 'ドア側面の銘板とキャビネット全体' },
   { id: 'トイレ', label: 'トイレ', guide: '便器側面の品番と止水栓まわり' },
   { id: '水栓・蛇口', label: '水栓・蛇口', guide: '根元の品番とシンク下（止水栓・穴）' },
@@ -45,7 +50,9 @@ async function compressImage(file: File, index: number): Promise<File> {
         blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', q));
         if (blob && blob.size <= MAX_BYTES) break;
       }
-      return blob ? new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', { type: 'image/jpeg' }) : file;
+      return blob
+        ? new File([blob], 'photo_' + Date.now() + '_' + index + '.jpg', { type: 'image/jpeg' })
+        : file;
     } finally {
       c.width = 0;
       c.height = 0;
@@ -79,22 +86,22 @@ export default function HomePage() {
 
   const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files?.length) return;
-    const rem = MAX_IMAGES - images.length;
-    if (rem <= 0) {
+    const remaining = MAX_IMAGES - images.length;
+    if (remaining <= 0) {
       setError('写真は最大5枚までです');
       e.target.value = '';
       return;
     }
-    const sel = Array.from(e.target.files);
-    const raw = sel.slice(0, rem);
-    setError(sel.length > rem ? '最大5枚までのため一部のみ追加しました' : null);
+    const selected = Array.from(e.target.files);
+    const raw = selected.slice(0, remaining);
+    setError(selected.length > remaining ? '最大5枚までのため、一部のみ追加しました' : null);
     try {
       const added: File[] = [];
       for (let i = 0; i < raw.length; i++) {
         added.push(await compressImage(raw[i], images.length + i));
       }
-      setImages((p) => [...p, ...added]);
-      setPreviews((p) => [...p, ...added.map((f) => URL.createObjectURL(f))]);
+      setImages((prev) => [...prev, ...added]);
+      setPreviews((prev) => [...prev, ...added.map((f) => URL.createObjectURL(f))]);
     } catch (err) {
       setError(err instanceof Error ? err.message : '画像処理エラー');
     } finally {
@@ -102,14 +109,14 @@ export default function HomePage() {
     }
   };
 
-  const removeImage = (idx: number) => {
-    if (previews[idx]) URL.revokeObjectURL(previews[idx]);
-    setImages((p) => p.filter((_, i) => i !== idx));
-    setPreviews((p) => p.filter((_, i) => i !== idx));
+  const removeImage = (index: number) => {
+    if (previews[index]) URL.revokeObjectURL(previews[index]);
+    setImages((prev) => prev.filter((_, i) => i !== index));
+    setPreviews((prev) => prev.filter((_, i) => i !== index));
     setError(null);
   };
 
-  const run = async (withAns: boolean) => {
+  const run = async (withAnswers: boolean) => {
     if (!images.length) return setError('写真を1枚以上選んでください。');
     setLoading(true);
     setError(null);
@@ -117,7 +124,7 @@ export default function HomePage() {
       const fd = new FormData();
       fd.append('category', category);
       fd.append('note', note);
-      if (withAns && result?.missing_info_questions?.length) {
+      if (withAnswers && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
           .map((q, i) =>
             answers[i]
@@ -161,8 +168,11 @@ export default function HomePage() {
 
   const guide = CATEGORIES.find((c) => c.id === category)?.guide;
   const isUser = mode === 'user';
-  const memoPlaceholder = category === '換気扇' ? '補足メモ・現場状況（' + HINT + '）' : '補足メモ・現場状況（任意）';
-  const btnCls = isUser
+  const memoPlaceholder =
+    category === '換気扇'
+      ? '補足メモ・現場状況（' + VENTILATION_MEMO_HINT + '）'
+      : '補足メモ・現場状況（任意）';
+  const submitClass = isUser
     ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50'
     : 'w-full py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50';
 
@@ -171,7 +181,11 @@ export default function HomePage() {
       <header className="sticky top-0 z-10 bg-white border-b px-4 py-3 shadow-sm">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src="/hakase.jpg" alt="設備博士" className="w-9 h-9 rounded-full object-cover border" />
+            <img
+              src="/hakase.jpg"
+              alt="設備博士"
+              className="w-9 h-9 rounded-full object-cover border"
+            />
             <h1 className="font-bold text-lg text-slate-900">設備博士</h1>
           </div>
           <div className="flex bg-slate-100 p-1 rounded-lg border">
@@ -229,19 +243,16 @@ export default function HomePage() {
         <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-500">STEP 2. 銘板シールと設置状況の撮影</h2>
-            <span className="text-xs text-slate-500">{images.length} / {MAX_IMAGES}枚</span>
+            <span className="text-xs text-slate-500">
+              {images.length} / {MAX_IMAGES}枚
+            </span>
           </div>
-          {guide && (
+          {guide ? (
             <p className="text-xs text-slate-600 bg-slate-50 border rounded-lg px-3 py-2">
               撮影のコツ：{guide}
             </p>
-          )}
+          ) : null}
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50">
             <Camera className="w-7 h-7 text-slate-400 mb-1" />
             <span className="text-sm font-bold text-slate-600">
               タップして写真を追加（あと{MAX_IMAGES - images.length}枚まで）
-            </span>
-            <input type="file" accept="image/*" multiple onChange={onPick} className="hidden" />
-          </label>
-          {previews.length > 0 && (
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
