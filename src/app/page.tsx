@@ -9,8 +9,15 @@ const MAX_IMAGES = 5;
 const MAX_SIDE = 1280;
 const MAX_BYTES = 1.0 * 1024 * 1024;
 
+const VENTILATION_MEMO_HINT =
+  '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
-  { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
+  {
+    id: '換気扇',
+    label: '換気扇',
+    guide: `カバー内の銘板シールと天井全体（補足メモ${VENTILATION_MEMO_HINT}）`,
+  },
   { id: 'レンジフード', label: 'レンジフード', guide: 'フィルター奥の銘板と引き写真' },
   {
     id: 'エアコン',
@@ -24,9 +31,6 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'ポンプ', label: 'ポンプ', guide: '銘板（型番・電源/Hz）・配管まわり・設置全体' },
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
 ];
-
-const VENTILATION_MEMO_HINT =
-  '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
 
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
@@ -259,4 +263,3 @@ export default function HomePage() {
                     type="button"
                     onClick={() => removeImage(i)}
                     className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1"
-                    aria-label="写真を削除"
