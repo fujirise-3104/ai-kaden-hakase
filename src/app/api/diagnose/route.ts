@@ -71,17 +71,17 @@ function buildVentilationCalcNote(category: string, text: string): string {
 const DISHWASHER_PROMPT_RULE = [
   '4. 食洗機: ビルトイン食洗機か卓上型(据置型)かを自動判別すること。',
   '   - ビルトインの場合: 幅(45/60cm)、開閉(スライド/フロント)、深さ(ディープ/ミドル・浅型)、天板奥行(60cm/65cm以上)、下部収納有無、ドアパネル/ドア面材を確認すること。',
-  '   - 誤提案防止: recommendations の model_number は次の許可リスト内の型番のみ出力し、記憶にある旧型番は絶対に出力しないこと。',
+  '   - 誤提案防止: recommendations および cross_maker_equivalents の model_number は次の許可リスト内の型番のみ出力し、記憶にある旧型番は絶対に出力しないこと（既存メーカー以外の許可機種があれば cross_maker_equivalents へ振り分けること）。',
   ...DISHWASHER_CANDIDATES.map(
     (item) =>
       `     - ${item.maker} / ${item.model_number}: ${item.summary}（施工注意: ${item.install_note}）`
   ),
-  '   - 幅60cm・ドア面材必須・卓上型など上記3機種に適合しない場合や条件未確定の場合は、無理に型番を出さず recommendations を空配列にして missing_info_questions に確認項目を入れること。',
+  '   - 幅60cm・ドア面材必須・卓上型など上記3機種に適合しない場合や条件未確定の場合は、無理に型番を出さず recommendations と cross_maker_equivalents を空配列にして missing_info_questions に確認項目を入れること。',
 ].join('\n');
 
 const SYSTEM_PROMPT = [
   'あなたは住宅設備機器および業務用・産業用設備機器（換気扇［住宅用・有圧換気扇］・トイレ［大便器・小便器・自動水栓］・エアコン［家庭用・業務用］・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器・ポンプ・エコキュート）の専門知識を持つ「設備博士」です。',
-  'ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主・店舗オーナー）向けのわかりやすい解説と、施工業者（プロ）向けの正確な後継機種・必要別売部材・施工注意点・追加確認事項を解析・出力してください。',
+  'ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主・店舗オーナー）向けのわかりやすい解説と、施工業者（プロ）向けの正確な「同一メーカー後継機種」「他社メーカー同等品（代替候補）」・必要別売部材・施工注意点・追加確認事項を解析・出力してください。',
   '',
   '# 品目別必須チェックポイント',
   '1. 換気扇: 住宅用(天井埋込形・パイプファン・一般換気扇)か業務用・産業用の「有圧換気扇」かを自動判別すること。サーバーから換気計算結果が渡された場合は、その推奨風量（m³/h）を満たす機種を選定し、解説にも風量根拠を含めること。',
@@ -99,6 +99,13 @@ const SYSTEM_PROMPT = [
   '7. 給湯器: 熱源(都市ガス12A・13A/LPガス/石油)、号数(16/20/24号)、追い焚き機能(給湯専用/オート/フルオート/暖房付)、設置形態(屋外壁掛/据置/PS標準/PS扉内前方・上方・後方排気)、従来型かエコジョーズか(ドレン排水経路の有無)、リモコン型番と配管カバー・排気カバー有無。',
   '8. ポンプ: 用途・種別(浅井戸/深井戸/受水槽給水/加圧・ブースター/温水・冷温水循環/汚水・雑排水・湧水の水中ポンプ)、制御方式(圧力スイッチ/インバータ/フロート自動・交互)、定格出力(W/kW)、電源(単相100V/単相200V/三相200V)と周波数(50Hz/60Hz/共用)、吸込・吐出口径(20A/25A/32A/40A/50A等)とフランジ・ねじ接続、全揚程・吐出量、深井戸の場合はジェット部(シングル/ダブル)と井戸径、設置場所(屋外/屋内/ピット内)と凍結対策・呼水・逆止弁・フート弁・防振継手の状態。',
   '9. エコキュート: 貯湯タンク容量(370L/460L等)と形状(角型/薄型)、給湯タイプ(フルオート/オート/給湯専用)、水圧(標準/高圧)、仕様(一般地/寒冷地/耐塩害・耐重塩害)、貯湯タンクとヒートポンプ両方の銘板型番、設置場所と搬入経路(幅・段差・狭小地)、基礎状態とアンカー、脚部カバー・リモコン型番、逃し弁・減圧弁・ドレン排水経路、分電盤ブレーカー容量と200V配線。',
+  '',
+  '# 同一メーカー後継機種 と 他社メーカー同等品 の選定ルール',
+  '- `recommendations`: 原則として既存機器と「同一メーカー」の正規後継機種（1〜2機種）を出力すること。',
+  '- `cross_maker_equivalents`: 既存機器と「異なる主要メーカー（他社）」の同等品・代替候補（1〜2機種）を出力すること。',
+  '- 他社同等品は、開口寸法・ダクト径・取付穴径・芯々ピッチ・排水芯・配管口径・電源・能力・風量などの主要施工条件が適合する機種を選ぶこと。',
+  '- 他社へ切り替える際に必要となる変換アダプター・リニューアルプレート・リモコン全交換・配管位置調整・配線変更などの施工条件と注意点を `pro_view` に必ず明記すること。',
+  '- 既存メーカー自体が特定不可の場合や、専用システム（特定メーカーのシステムキッチン専用ビルトイン部材・特殊埋込ボックス等で他社互換が存在しない場合）は `cross_maker_equivalents` を無理に出力せず空配列 `[]` にすること。',
   '',
   '# 出力ルール',
   '- 不明な現場条件（換気扇の開口寸法・部屋の広さ/用途や有圧換気扇の電源・周波数・ウェザーカバー/シャッター有無、排水芯や取付穴径、ガス種やPS排気方向、小便器自動水栓の露出/埋込や電源方式・給水口径、業務用エアコンの馬力・電源・パネル/リモコン種別・マルチ構成、ポンプの電源・周波数・井戸深さや配管口径など）は推測で断定せず missing_info_questions に含めること。',
@@ -129,7 +136,7 @@ const SYSTEM_PROMPT = [
   '  "recommendations": [',
   '    {',
   '      "tier": "標準後継（無加工推奨）",',
-  '      "maker": "推奨メーカー",',
+  '      "maker": "同一メーカー名",',
   '      "model_number": "推奨型番",',
   '      "product_name": "商品名",',
   '      "user_view": {',
@@ -144,6 +151,29 @@ const SYSTEM_PROMPT = [
   '          { "part_name": "別売部材名", "condition": "必要条件" }',
   '        ],',
   '        "installation_warnings": ["施工上の注意点"],',
+  '        "reference_list_price_jpy": "希望小売価格目安"',
+  '      }',
+  '    }',
+  '  ],',
+  '  "cross_maker_equivalents": [',
+  '    {',
+  '      "tier": "他社同等品（代替候補）",',
+  '      "maker": "他社メーカー名",',
+  '      "model_number": "他社同等型番",',
+  '      "product_name": "商品名",',
+  '      "comparison_point": "既存機種との仕様一致点・選定理由（例：開口175角・ダクトφ100一致、納期・価格比較用など）",',
+  '      "user_view": {',
+  '        "doctor_comment": "他社メーカーへ変更する場合のわかりやすい特徴・注意点",',
+  '        "key_benefits": ["メリット1", "メリット2"],',
+  '        "estimated_total_price_jpy": "工事費込相場目安",',
+  '        "advice_for_ordering": "他社品で見積もりを取る際のアドバイス"',
+  '      },',
+  '      "pro_view": {',
+  '        "compatibility_note": "寸法・接続・電源などの互換性および他社切替時の施工条件",',
+  '        "required_optional_parts": [',
+  '          { "part_name": "別売部材・変換部材名", "condition": "必要条件" }',
+  '        ],',
+  '        "installation_warnings": ["他社メーカーへ切り替える際の施工上の注意点"],',
   '        "reference_list_price_jpy": "希望小売価格目安"',
   '      }',
   '    }',
@@ -167,17 +197,9 @@ function parseModelJson(raw: string) {
   return JSON.parse(sliced);
 }
 
-function sanitizeDishwasherResult(data: unknown, selectedCategory: string) {
-  if (!data || typeof data !== 'object') return data;
-  const record = data as Record<string, unknown>;
-  const isDishwasher =
-    selectedCategory === '食洗機' || record.category === '食洗機';
-  if (!isDishwasher) return data;
-
-  const rawRecs = Array.isArray(record.recommendations)
-    ? record.recommendations
-    : [];
-  const filteredRecs = rawRecs.filter((rec) => {
+function filterAllowedDishwashers(list: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((rec): rec is Record<string, unknown> => {
     if (!rec || typeof rec !== 'object') return false;
     const model = (rec as Record<string, unknown>).model_number;
     return (
@@ -185,187 +207,12 @@ function sanitizeDishwasherResult(data: unknown, selectedCategory: string) {
       ALLOWED_DISHWASHER_MODELS.has(model.trim())
     );
   });
-
-  const nextQuestions = Array.isArray(record.missing_info_questions)
-    ? [...record.missing_info_questions]
-    : [];
-
-  if (filteredRecs.length === 0 && nextQuestions.length === 0) {
-    nextQuestions.push({
-      target_audience: 'both',
-      question_for_user:
-        '食洗機の幅（45cm/60cm）、キッチンの奥行、ドアパネルの流用希望を教えてください。',
-      question_for_pro:
-        '開口幅・天板奥行（60cm/65cm以上）・面材必須可否・下部収納撤去可否を確認してください。',
-      choices: ['幅45cm', '幅60cm', '卓上型', 'わからない'],
-    });
-  }
-
-  return {
-    ...record,
-    status: filteredRecs.length === 0 ? 'need_more_info' : record.status,
-    recommendations: filteredRecs,
-    missing_info_questions: nextQuestions,
-  };
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+function sanitizeDishwasherResult(data: unknown, selectedCategory: string) {
+  if (!data || typeof data !== 'object') return data;
+  const record = data as Record<string, unknown>;
+  const isDishwasher =
+    selectedCategory === '食洗機' || record.category === '食洗機';
+  if (!isDishwasher) return data;
 
-function isRetryableError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const status =
-    'status' in error && typeof error.status === 'number'
-      ? error.status
-      : undefined;
-  if (status === 503 || status === 429) return true;
-
-  const message =
-    error instanceof Error
-      ? error.message
-      : 'message' in error && typeof error.message === 'string'
-        ? error.message
-        : '';
-  return /\b(503|429)\b|UNAVAILABLE|overloaded|high demand/i.test(message);
-}
-
-async function generateWithRetry(
-  ai: GoogleGenAI,
-  userPrompt: string,
-  imageParts: Array<{ inlineData: { data: string; mimeType: string } }>
-) {
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    try {
-        return await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: [userPrompt, ...imageParts],
-        config: {
-          systemInstruction: SYSTEM_PROMPT,
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-          maxOutputTokens: 8192,
-        },
-      });
-    } catch (error) {
-      lastError = error;
-      if (!isRetryableError(error) || attempt === MAX_RETRIES) {
-        throw error;
-      }
-      const jitter = Math.floor(Math.random() * 250);
-      const delay = BASE_RETRY_DELAY_MS * 2 ** attempt + jitter;
-      console.warn(
-        `Gemini temporary error (attempt ${attempt + 1}), retrying in ${delay}ms`
-      );
-      await sleep(delay);
-    }
-  }
-
-  throw lastError;
-}
-
-export async function POST(req: NextRequest) {
-  try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'サーバー設定エラー: GEMINI_API_KEY が未設定です' },
-        { status: 500 }
-      );
-    }
-
-    const formData = await req.formData();
-    const category = String(formData.get('category') ?? '未選択');
-    const note = String(formData.get('note') ?? '').trim();
-    const answers = String(formData.get('answers') ?? '').trim();
-    const files = formData
-      .getAll('images')
-      .filter((item): item is File => item instanceof File && item.size > 0);
-
-    if (files.length === 0) {
-      return NextResponse.json(
-        { error: '画像を1枚以上アップロードしてください' },
-        { status: 400 }
-      );
-    }
-
-    if (files.length > MAX_IMAGES) {
-      return NextResponse.json(
-        { error: `画像は最大${MAX_IMAGES}枚までです` },
-        { status: 400 }
-      );
-    }
-
-    const oversized = files.find((file) => file.size > MAX_IMAGE_BYTES);
-    if (oversized) {
-      return NextResponse.json(
-        { error: '1枚あたり4MB以下の画像にしてください' },
-        { status: 400 }
-      );
-    }
-
-    const imageParts = await Promise.all(
-      files.map(async (file) => {
-        const arrayBuffer = await file.arrayBuffer();
-        return {
-          inlineData: {
-            data: Buffer.from(arrayBuffer).toString('base64'),
-            mimeType: file.type || 'image/jpeg',
-          },
-        };
-      })
-    );
-
-    const ventilationNote = buildVentilationCalcNote(
-      category,
-      `${note}\n${answers}`
-    );
-
-    const userPrompt = [
-      `選択された品目: ${category}`,
-      `ユーザー・現場からの補足メモ: ${note || 'なし'}`,
-      answers ? `追加確認への回答:\n${answers}` : '',
-      ventilationNote,
-      '添付写真から既存機器を特定し、後継機種と必要部材を判定してください。',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await generateWithRetry(ai, userPrompt, imageParts);
-
-    const jsonText = response.text;
-    if (!jsonText) {
-      return NextResponse.json(
-        {
-          error:
-            'AIから空の応答が返りました。写真を撮り直して再試行してください',
-        },
-        { status: 502 }
-      );
-    }
-
-    let parsedData: unknown;
-    try {
-      parsedData = parseModelJson(jsonText);
-    } catch {
-      console.error('Invalid JSON from Gemini:', jsonText);
-      return NextResponse.json(
-        { error: 'AIの応答形式を解析できませんでした。再試行してください' },
-        { status: 502 }
-      );
-    }
-
-    const sanitized = sanitizeDishwasherResult(parsedData, category);
-    return NextResponse.json(sanitized);
-  } catch (error) {
-    console.error('Diagnose API error:', error);
-    return NextResponse.json(
-      { error: '診断処理中にエラーが発生しました' },
-      { status: 500 }
-    );
-  }
-}
-   
