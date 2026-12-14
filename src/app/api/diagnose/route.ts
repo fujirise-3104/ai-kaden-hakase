@@ -7,212 +7,162 @@ const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 800;
 
 const DISHWASHER_CANDIDATES = [
-  {
-    model_number: 'NP-45CD1S',
-    maker: 'Panasonic',
-    summary: '幅45cm・ディープ・スライドオープン（ドアパネル型）',
-    install_note: 'パネル流用可否と下部収納の有無を確認',
-  },
-  {
-    model_number: 'RSW-F402CA-B',
-    maker: 'リンナイ',
-    summary: '幅45cm・奥行60cm対応・フロントオープン',
-    install_note: '外形H755〜855×W448×D564mm、下部収納の撤去可否を確認',
-  },
-  {
-    model_number: 'EW-45R2S',
-    maker: '三菱電機',
-    summary: '幅45cm・浅型（天板奥行65cm以上）・静音重視',
-    install_note: 'ドア面材必須のキッチンでは面材対応型へ切替',
-  },
+  { model_number: 'NP-45CD1S', maker: 'Panasonic', summary: '幅45cm・ディープ・スライド（ドアパネル型）', note: 'パネル流用可否・下部収納有無を確認' },
+  { model_number: 'RSW-F402CA-B', maker: 'リンナイ', summary: '幅45cm・奥行60cm対応・フロントオープン', note: 'H755-855×W448×D564mm、下部収納撤去可否を確認' },
+  { model_number: 'EW-45R2S', maker: '三菱電機', summary: '幅45cm・浅型（天板奥行65cm以上）・静音', note: 'ドア面材必須キッチンは面材対応型へ切替' },
+];
+const ALLOWED_DISHWASHERS = new Set(DISHWASHER_CANDIDATES.map((d) => d.model_number));
+
+const VENT_RULES = [
+  { label: '厨房・飲食店キッチン', pattern: /厨房|飲食|キッチン|調理/, ach: 30, h: 2.7 },
+  { label: '浴室・洗面脱衣所', pattern: /浴室|風呂|ユニットバス|洗面|脱衣/, ach: 8, h: 2.2 },
+  { label: 'トイレ', pattern: /トイレ|便所|手洗/, ach: 8, h: 2.4 },
+  { label: '事務所・店舗', pattern: /事務所|オフィス|店舗|会議室/, ach: 5, h: 2.7 },
+  { label: '居室・寝室（24時間換気）', pattern: /居室|寝室|リビング|洋室|和室|24時間/, ach: 0.5, h: 2.4 },
 ];
 
-const ALLOWED_DISHWASHER_MODELS = new Set(
-  DISHWASHER_CANDIDATES.map((item) => item.model_number)
-);
-
-const VENTILATION_RULES = [
-  { label: '厨房・飲食店キッチン', pattern: /厨房|飲食|キッチン|調理/, ach: 30, defaultHeight: 2.7 },
-  { label: '浴室・洗面脱衣所', pattern: /浴室|風呂|ユニットバス|洗面|脱衣/, ach: 8, defaultHeight: 2.2 },
-  { label: 'トイレ', pattern: /トイレ|便所|手洗/, ach: 8, defaultHeight: 2.4 },
-  { label: '事務所・店舗', pattern: /事務所|オフィス|店舗|会議室/, ach: 5, defaultHeight: 2.7 },
-  { label: '居室・寝室（24時間換気）', pattern: /居室|寝室|リビング|洋室|和室|24時間/, ach: 0.5, defaultHeight: 2.4 },
-];
-
-function buildVentilationCalcNote(category: string, text: string): string {
+function buildVentCalcNote(category: string, text: string): string {
   if (category !== '換気扇') return '';
-
-  const areaSqmMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|㎡|平米)/i);
-  const joMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:帖|畳)/);
-  const tsuboMatch = text.match(/(\d+(?:\.\d+)?)\s*坪/);
-
-  let areaSqm: number | null = null;
-  if (areaSqmMatch) areaSqm = Number(areaSqmMatch[1]);
-  else if (joMatch) areaSqm = Number(joMatch[1]) * 1.65;
-  else if (tsuboMatch) areaSqm = Number(tsuboMatch[1]) * 3.3;
-
-  const rule = VENTILATION_RULES.find((item) => item.pattern.test(text));
-  if (!areaSqm || !rule) {
-    return '換気計算ステータス: 部屋の広さまたは用途が未入力のため自動計算なし。風量選定が必要なら missing_info_questions で広さ（帖/㎡）・天井高・用途を確認すること。';
-  }
-
-  const heightMatch = text.match(/天井高?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*m/i);
-  const heightM = heightMatch ? Number(heightMatch[1]) : rule.defaultHeight;
-  const requiredCmh = Math.ceil(areaSqm * heightM * rule.ach);
-  const recommendedCmh = Math.ceil(requiredCmh * 1.15);
-
-  return [
-    `換気計算結果（サーバー計算済み・用途: ${rule.label}）:`,
-    `床面積 約${areaSqm.toFixed(1)}㎡ × 天井高 ${heightM}m × 換気回数 ${rule.ach}回/h = 必要風量 ${requiredCmh} m³/h`,
-    `ダクト抵抗余裕込み（1.15倍）の推奨風量目安: ${recommendedCmh} m³/h 以上（有圧換気扇の場合は50Hz/60Hz差も確認すること）`,
-  ].join('\n');
+  const sqm = text.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|㎡|平米)/i);
+  const jo = text.match(/(\d+(?:\.\d+)?)\s*(?:帖|畳)/);
+  const tsubo = text.match(/(\d+(?:\.\d+)?)\s*坪/);
+  const area = sqm ? Number(sqm[1]) : jo ? Number(jo[1]) * 1.65 : tsubo ? Number(tsubo[1]) * 3.3 : null;
+  const rule = VENT_RULES.find((r) => r.pattern.test(text));
+  if (!area || !rule) return '換気計算: 広さ・用途未入力。必要なら missing_info_questions で広さ・天井高・用途を確認すること。';
+  const hm = text.match(/天井高?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*m/i);
+  const height = hm ? Number(hm[1]) : rule.h;
+  const req = Math.ceil(area * height * rule.ach);
+  return `換気計算済み(${rule.label}): 約${area.toFixed(1)}㎡×天井高${height}m×${rule.ach}回/h = 必要風量${req}m³/h、推奨風量(1.15倍)${Math.ceil(req * 1.15)}m³/h以上`;
 }
 
-const DISHWASHER_PROMPT_RULE = [
-  '4. 食洗機: ビルトイン食洗機か卓上型(据置型)かを自動判別すること。',
-  '   - ビルトインの場合: 幅(45/60cm)、開閉(スライド/フロント)、深さ(ディープ/ミドル・浅型)、天板奥行(60cm/65cm以上)、下部収納有無、ドアパネル/ドア面材を確認すること。',
-  '   - 誤提案防止: recommendations および cross_maker_equivalents の model_number は次の許可リスト内の型番のみ出力し、記憶にある旧型番は絶対に出力しないこと（既存メーカー以外の許可機種があれば cross_maker_equivalents へ振り分けること）。',
-  ...DISHWASHER_CANDIDATES.map(
-    (item) =>
-      `     - ${item.maker} / ${item.model_number}: ${item.summary}（施工注意: ${item.install_note}）`
-  ),
-  '   - 幅60cm・ドア面材必須・卓上型など上記3機種に適合しない場合や条件未確定の場合は、無理に型番を出さず recommendations と cross_maker_equivalents を空配列にして missing_info_questions に確認項目を入れること。',
-].join('\n');
-
 const SYSTEM_PROMPT = [
-  'あなたは住宅設備機器および業務用・産業用設備機器（換気扇［住宅用・有圧換気扇］・トイレ［大便器・小便器・自動水栓］・エアコン［家庭用・業務用］・ビルトイン食洗機・レンジフード・水栓・蛇口・給湯器・ポンプ・エコキュート）の専門知識を持つ「設備博士」です。',
-  'ユーザーがアップロードした写真（銘板シールや設置状況）および入力テキストから既存機器を特定し、一般消費者（施主・店舗オーナー）向けのわかりやすい解説と、施工業者（プロ）向けの正確な「同一メーカー後継機種」「他社メーカー同等品（代替候補）」・必要別売部材・施工注意点・追加確認事項を解析・出力してください。',
+  'あなたは住宅設備および業務用設備（換気扇・レンジフード・エアコン・食洗機・トイレ・水栓・給湯器・ポンプ・エコキュート）の専門家「設備博士」です。',
+  '写真と補足から既存機器を特定し、一般消費者向け解説と施工業者（プロ）向け技術情報をJSONで出力してください。',
   '',
-  '# 品目別必須チェックポイント',
-  '1. 換気扇: 住宅用(天井埋込形・パイプファン・一般換気扇)か業務用・産業用の「有圧換気扇」かを自動判別すること。サーバーから換気計算結果が渡された場合は、その推奨風量（m³/h）を満たす機種を選定し、解説にも風量根拠を含めること。',
-  '   - 住宅用の場合: 開口寸法(175角/240角等)、ダクト径(φ100/150)、室数(1/2/3室)、電源(プラグ/直結)、浴室/トイレ/居室区分。',
-  '   - 有圧換気扇の場合: 羽根径(20/25/30/35/40/50/60cm等)、電源(単相100V/三相200V動力)と周波数(50Hz/60Hz)、極数(4P/6P等)、排気専用か給気形か、設置環境仕様(標準/厨房用/防爆形/耐塩害・耐湿/低騒音)、別売部材(ウェザーカバー・電気式/風圧式シャッター・防火ダンパー・防鳥網/防虫網・取付枠)の有無と材質(鋼板/ステンレス)。',
-  '2. レンジフード: 間口(600/750/900mm)、ファン種別(プロペラ⇔シロッコ)、幕板高さ、排気方向、連動有無。プロペラからの取替時はリニューアルキット必須。',
-  '3. エアコン: 家庭用(ルームエアコン)か業務用(パッケージエアコン)かを自動判別すること。',
-  '   - 家庭用の場合: 畳数目安、電源(100V/200V)とコンセント形状、設置離隔距離、隠蔽配管有無、室外機置場。',
-  '   - 業務用の場合: 室内機形状(天井カセット4方向/2方向/1方向・天井吊形・壁掛形・床置形・ビルトイン)、能力・馬力(P40〜P280形/1.5〜10馬力)、電源(単相200V/三相200V動力)、シングル/同時ツイン・トリプル等のマルチ構成、別売部材(化粧パネル・ワイヤード/ワイヤレスリモコン・分岐管・ドレンアップキット)、冷媒種別(R32/R410A/R22)と既存配管流用可否(R22からの入替時は配管洗浄や更新の注意点)、室外機置場・搬入経路。',
-  DISHWASHER_PROMPT_RULE,
-  '5. トイレ: 大便器か小便器(および小便器用自動水栓・フラッシュバルブ)かを自動判別すること。',
-  '   - 大便器の場合: 排水芯(200mm固定/リモデル用305-540mm)、排水方向(床/壁・高さ120/155mm)、タイプ(組合せ/一体型/タンクレス)、止水栓位置、電源有無。',
-  '   - 小便器・自動水栓の場合: 陶器一体型センサー(ストール小便器等)か外付け自動フラッシュバルブ(後付けセンサー・押しボタン式フラッシュバルブからの改修含む)か、設置タイプ(露出型/壁埋込型と化粧パネル寸法・ボックス奥行き)、電源方式(AC100V/乾電池式/自己発電式)、給水口径(13A/15A等)とスパッド接続形状・壁面からの芯寸法、既存陶器メーカー・品番(TOTO/LIXIL等)。',
-  '6. 水栓・蛇口: 取付タイプ(キッチンワンホール/ツーホール/壁付、洗面ワンホール/コンビネーション、浴室サーモスタット壁付/台付)、取付穴径(φ35-39mm等)と芯々ピッチ(102mm/203mm等)、機能(浄水器内蔵/タッチレス/ホース引出/食洗機分岐有無)、寒冷地仕様か一般地仕様か。',
-  '7. 給湯器: 熱源(都市ガス12A・13A/LPガス/石油)、号数(16/20/24号)、追い焚き機能(給湯専用/オート/フルオート/暖房付)、設置形態(屋外壁掛/据置/PS標準/PS扉内前方・上方・後方排気)、従来型かエコジョーズか(ドレン排水経路の有無)、リモコン型番と配管カバー・排気カバー有無。',
-  '8. ポンプ: 用途・種別(浅井戸/深井戸/受水槽給水/加圧・ブースター/温水・冷温水循環/汚水・雑排水・湧水の水中ポンプ)、制御方式(圧力スイッチ/インバータ/フロート自動・交互)、定格出力(W/kW)、電源(単相100V/単相200V/三相200V)と周波数(50Hz/60Hz/共用)、吸込・吐出口径(20A/25A/32A/40A/50A等)とフランジ・ねじ接続、全揚程・吐出量、深井戸の場合はジェット部(シングル/ダブル)と井戸径、設置場所(屋外/屋内/ピット内)と凍結対策・呼水・逆止弁・フート弁・防振継手の状態。',
-  '9. エコキュート: 貯湯タンク容量(370L/460L等)と形状(角型/薄型)、給湯タイプ(フルオート/オート/給湯専用)、水圧(標準/高圧)、仕様(一般地/寒冷地/耐塩害・耐重塩害)、貯湯タンクとヒートポンプ両方の銘板型番、設置場所と搬入経路(幅・段差・狭小地)、基礎状態とアンカー、脚部カバー・リモコン型番、逃し弁・減圧弁・ドレン排水経路、分電盤ブレーカー容量と200V配線。',
+  '# 品目別チェック要点',
+  '1. 換気扇: 住宅用(天井埋込/パイプファン/一般)か業務用有圧換気扇かを判別。換気計算結果があれば推奨風量以上を選定し根拠を記載。住宅用は開口寸法・ダクト径・室数・電源、有圧は羽根径・電源(100V/三相200V)・50/60Hz・極数・給排気・環境仕様・別売部材(ウェザーカバー/シャッター/FD/網/取付枠)を確認。',
+  '2. レンジフード: 間口(600/750/900)・ファン種別(プロペラ⇔シロッコ)・幕板高さ・排気方向・連動有無。プロペラからの取替はリニューアルキット必須。',
+  '3. エアコン: 家庭用か業務用パッケージかを判別。家庭用は畳数・100/200V・コンセント・隠蔽配管、業務用は形状(天カセ4/2/1方向・天吊・壁掛・床置等)・馬力(P40-P280)・電源・シングル/マルチ・パネル/リモコン/分岐管/ドレンアップ・冷媒(R32/R410A/R22流用注意)を確認。',
+  '4. 食洗機: ビルトインか卓上かを判別。ビルトインは幅(45/60)・スライド/フロント・深さ・奥行(60/65cm)・下部収納・パネル/面材を確認。出力型番は必ず次の3機種のみ使用し、他社該当があれば cross_maker_equivalents へ振分。適合外・未確定時は両配列を空にし質問を出すこと:',
+  ...DISHWASHER_CANDIDATES.map((d) => `   - ${d.maker} / ${d.model_number}: ${d.summary}（${d.note}）`),
+  '5. トイレ: 大便器(排水芯200/リモデル305-540・床/壁排水・タイプ・止水栓)か小便器・自動水栓(一体型/外付フラッシュバルブ・露出/埋込・AC100V/電池/発電・給水口径13A/15A・陶器品番)を判別。',
+  '6. 水栓・蛇口: 取付タイプ(キッチン/洗面/浴室、ワンホール/ツーホール/壁付/台付)・穴径・芯々ピッチ(102/203mm)・浄水/タッチレス/分岐・一般地/寒冷地。',
+  '7. 給湯器: 熱源(都市ガス/LP/石油)・号数(16/20/24)・追焚(給湯専用/オート/フルオート/暖房付)・設置(屋外壁掛/据置/PS標準・扉内排気方向)・従来/エコジョーズ・リモコン/配管カバー。他社同等品はノーリツ・リンナイ・パロマ等から同仕様機種を必ず提案し、リモコン全交換・配管カバー/PS金枠変更を明記。',
+  '8. ポンプ: 種別(浅井戸/深井戸/受水槽/加圧/循環/水中)・制御(圧力SW/インバータ/フロート)・出力(W/kW)・電源(100V/200V/三相)・50/60Hz・口径(20A-50A)・全揚程・深井戸ジェット。',
+  '9. エコキュート: 容量(370/460L)・角型/薄型・フルオート/オート/給湯専用・標準/高圧・一般/寒冷/耐塩害・タンクとヒートポンプ両方・搬入経路・脚部カバー/リモコン・200V配線。',
   '',
-  '# 同一メーカー後継機種 と 他社メーカー同等品 の選定ルール',
-  '- `recommendations`: 原則として既存機器と「同一メーカー」の正規後継機種（1〜2機種）を出力すること。',
-  '- `cross_maker_equivalents`: 既存機器と「異なる主要メーカー（他社）」の同等品・代替候補（1〜2機種）を出力すること。',
-  '- 他社同等品は、開口寸法・ダクト径・取付穴径・芯々ピッチ・排水芯・配管口径・電源・能力・風量などの主要施工条件が適合する機種を選ぶこと。',
-  '- 他社へ切り替える際に必要となる変換アダプター・リニューアルプレート・リモコン全交換・配管位置調整・配線変更などの施工条件と注意点を `pro_view` に必ず明記すること。',
-  '- 既存メーカー自体が特定不可の場合や、専用システム（特定メーカーのシステムキッチン専用ビルトイン部材・特殊埋込ボックス等で他社互換が存在しない場合）は `cross_maker_equivalents` を無理に出力せず空配列 `[]` にすること。',
-  '',
-  '# 出力ルール',
-  '- 不明な現場条件（換気扇の開口寸法・部屋の広さ/用途や有圧換気扇の電源・周波数・ウェザーカバー/シャッター有無、排水芯や取付穴径、ガス種やPS排気方向、小便器自動水栓の露出/埋込や電源方式・給水口径、業務用エアコンの馬力・電源・パネル/リモコン種別・マルチ構成、ポンプの電源・周波数・井戸深さや配管口径など）は推測で断定せず missing_info_questions に含めること。',
-  '- 銘板が不鮮明で型番を断定できない場合は model_number を "特定不可" とし、confidence_score を 0.4 以下にすること。',
-  '- 末尾の枝番・色記号まで確信がない型番は無理に断定せず、シリーズ名＋「（要メーカー適合表確認）」と明記すること（ただし食洗機は上記許可リスト内の型番をそのまま使用すること）。',
-  '- 価格・希望小売価格は断定せず「目安」として幅を持たせること。',
-  '- 文字列内の改行は必ず \\n にエスケープし、有効なJSONオブジェクトのみを出力すること。',
+  '# 同一メーカー後継機種 と 他社メーカー同等品 の出力ルール（必須）',
+  '- 仕様が判別できる場合、`recommendations`（同一メーカー後継機種：1〜2機種）と `cross_maker_equivalents`（他社主要メーカーの同等品：1〜2機種）を**必ず両方**出力すること。',
+  '- 他社同等品は開口寸法・ダクト径・取付穴・ピッチ・排水芯・配管口径・ガス種・号数・電源・能力が一致する機種を選び、他社切替時の変換部材・リモコン全交換・配管カバー/PS金枠変更・施工注意点を `pro_view` に必ず明記すること。',
+  '- メーカー特定不可や他社互換が存在しない特殊専用システムのみ `cross_maker_equivalents` を `[]` とすること。',
+  '- 不明条件は推測せず missing_info_questions へ。型番不鮮明時は "特定不可" かつ confidence_score <= 0.4。枝番不確実時はシリーズ名＋「（要メーカー適合表確認）」（食洗機除く）。価格は目安幅を持たせ、改行は \\n とし有効なJSONのみ出力すること。',
   '',
   '# JSONスキーマ',
-  '{',
-  '  "status": "identified | need_more_info | unidentifiable",',
-  '  "category": "換気扇 | レンジフード | エアコン | 食洗機 | トイレ | 水栓・蛇口 | 給湯器 | ポンプ | エコキュート | その他",',
-  '  "existing_device": {',
-  '    "maker": "メーカー名",',
-  '    "model_number": "型番",',
-  '    "estimated_year": "推定製造年",',
-  '    "detected_specs": { "項目1": "値1", "項目2": "値2" },',
-  '    "confidence_score": 0.9',
-  '  },',
-  '  "missing_info_questions": [',
-  '    {',
-  '      "target_audience": "both",',
-  '      "question_for_user": "一般向け質問",',
-  '      "question_for_pro": "業者向け確認項目",',
-  '      "choices": ["選択肢1", "選択肢2", "わからない"]',
-  '    }',
-  '  ],',
-  '  "recommendations": [',
-  '    {',
-  '      "tier": "標準後継（無加工推奨）",',
-  '      "maker": "同一メーカー名",',
-  '      "model_number": "推奨型番",',
-  '      "product_name": "商品名",',
-  '      "user_view": {',
-  '        "doctor_comment": "設備博士としてのわかりやすい解説",',
-  '        "key_benefits": ["メリット1", "メリット2"],',
-  '        "estimated_total_price_jpy": "工事費込相場目安",',
-  '        "advice_for_ordering": "見積もり時のアドバイス"',
-  '      },',
-  '      "pro_view": {',
-  '        "compatibility_note": "互換性・施工条件の要点",',
-  '        "required_optional_parts": [',
-  '          { "part_name": "別売部材名", "condition": "必要条件" }',
-  '        ],',
-  '        "installation_warnings": ["施工上の注意点"],',
-  '        "reference_list_price_jpy": "希望小売価格目安"',
-  '      }',
-  '    }',
-  '  ],',
-  '  "cross_maker_equivalents": [',
-  '    {',
-  '      "tier": "他社同等品（代替候補）",',
-  '      "maker": "他社メーカー名",',
-  '      "model_number": "他社同等型番",',
-  '      "product_name": "商品名",',
-  '      "comparison_point": "既存機種との仕様一致点・選定理由（例：開口175角・ダクトφ100一致、納期・価格比較用など）",',
-  '      "user_view": {',
-  '        "doctor_comment": "他社メーカーへ変更する場合のわかりやすい特徴・注意点",',
-  '        "key_benefits": ["メリット1", "メリット2"],',
-  '        "estimated_total_price_jpy": "工事費込相場目安",',
-  '        "advice_for_ordering": "他社品で見積もりを取る際のアドバイス"',
-  '      },',
-  '      "pro_view": {',
-  '        "compatibility_note": "寸法・接続・電源などの互換性および他社切替時の施工条件",',
-  '        "required_optional_parts": [',
-  '          { "part_name": "別売部材・変換部材名", "condition": "必要条件" }',
-  '        ],',
-  '        "installation_warnings": ["他社メーカーへ切り替える際の施工上の注意点"],',
-  '        "reference_list_price_jpy": "希望小売価格目安"',
-  '      }',
-  '    }',
-  '  ]',
-  '}',
+  '{"status":"identified | need_more_info | unidentifiable","category":"換気扇 | レンジフード | エアコン | 食洗機 | トイレ | 水栓・蛇口 | 給湯器 | ポンプ | エコキュート | その他","existing_device":{"maker":"メーカー名","model_number":"型番","estimated_year":"推定製造年","detected_specs":{"項目":"値"},"confidence_score":0.9},"missing_info_questions":[{"target_audience":"both","question_for_user":"一般向け質問","question_for_pro":"業者向け確認","choices":["選択肢1","わからない"]}],"recommendations":[{"tier":"標準後継（無加工推奨）","maker":"同一メーカー","model_number":"型番","product_name":"商品名","user_view":{"doctor_comment":"解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"互換・施工要点","required_optional_parts":[{"part_name":"別売部材","condition":"条件"}],"installation_warnings":["注意点"],"reference_list_price_jpy":"定価目安"}}],"cross_maker_equivalents":[{"tier":"他社同等品（代替候補）","maker":"他社メーカー","model_number":"他社型番","product_name":"商品名","comparison_point":"仕様一致点・選定理由","user_view":{"doctor_comment":"他社変更時の解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"他社切替時の互換・施工条件","required_optional_parts":[{"part_name":"別売・変換部材","condition":"条件"}],"installation_warnings":["他社切替時の注意点"],"reference_list_price_jpy":"定価目安"}}]}',
 ].join('\n');
 
 function parseModelJson(raw: string) {
-  const withoutFence = raw
-    .trim()
-    .replace(/^\x60{3}(?:json)?\s*/i, '')
-    .replace(/\s*\x60{3}$/, '');
-
-  const start = withoutFence.indexOf('{');
-  const end = withoutFence.lastIndexOf('}');
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error('JSONオブジェクトが見つかりません');
-  }
-
-  const sliced = withoutFence.slice(start, end + 1);
-  return JSON.parse(sliced);
+  const clean = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '');
+  const s = clean.indexOf('{');
+  const e = clean.lastIndexOf('}');
+  if (s === -1 || e === -1 || e < s) throw new Error('JSON not found');
+  return JSON.parse(clean.slice(s, e + 1));
 }
 
-function filterAllowedDishwashers(list: unknown): Record<string, unknown>[] {
+function filterDishwashers(list: unknown) {
   if (!Array.isArray(list)) return [];
-  return list.filter((rec): rec is Record<string, unknown> => {
-    if (!rec || typeof rec !== 'object') return false;
-    const model = (rec as Record<string, unknown>).model_number;
-    return (
-      typeof model === 'string' &&
-      ALLOWED_DISHWASHER_MODELS.has(model.trim())
-    );
-  });
+  return list.filter((r) => r && typeof r === 'object' && ALLOWED_DISHWASHERS.has(String((r as Record<string, unknown>).model_number ?? '').trim()));
 }
 
-function sanitizeDishwasherResult(data: unknown, selectedCategory: string) {
+function sanitizeResult(data: unknown, selectedCategory: string) {
   if (!data || typeof data !== 'object') return data;
-  const record = data as Record<string, unknown>;
-  const isDishwasher =
-    selectedCategory === '食洗機' || record.category === '食洗機';
-  if (!isDishwasher) return data;
+  const rec = data as Record<string, unknown>;
+  if (selectedCategory !== '食洗機' && rec.category !== '食洗機') return data;
+  const recommendations = filterDishwashers(rec.recommendations);
+  const cross_maker_equivalents = filterDishwashers(rec.cross_maker_equivalents);
+  const qs = Array.isArray(rec.missing_info_questions) ? [...rec.missing_info_questions] : [];
+  const total = recommendations.length + cross_maker_equivalents.length;
+  if (total === 0 && qs.length === 0) {
+    qs.push({
+      target_audience: 'both',
+      question_for_user: '食洗機の幅（45cm/60cm）、キッチンの奥行、ドアパネルの流用希望を教えてください。',
+      question_for_pro: '開口幅・天板奥行（60cm/65cm以上）・面材必須可否・下部収納撤去可否を確認してください。',
+      choices: ['幅45cm', '幅60cm', '卓上型', 'わからない'],
+    });
+  }
+  return { ...rec, status: total === 0 ? 'need_more_info' : rec.status, recommendations, cross_maker_equivalents, missing_info_questions: qs };
+}
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isRetryable(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const st = 'status' in err && typeof err.status === 'number' ? err.status : undefined;
+  if (st === 503 || st === 429) return true;
+  const msg = err instanceof Error ? err.message : 'message' in err && typeof err.message === 'string' ? err.message : '';
+  return /\b(503|429)\b|UNAVAILABLE|overloaded|high demand/i.test(msg);
+}
+
+async function generateWithRetry(ai: GoogleGenAI, prompt: string, parts: Array<{ inlineData: { data: string; mimeType: string } }>) {
+  let lastErr: unknown;
+  for (let i = 0; i <= MAX_RETRIES; i++) {
+    try {
+      return await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [prompt, ...parts],
+        config: { systemInstruction: SYSTEM_PROMPT, responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 8192 },
+      });
+    } catch (e) {
+      lastErr = e;
+      if (!isRetryable(e) || i === MAX_RETRIES) throw e;
+      await sleep(BASE_RETRY_DELAY_MS * 2 ** i + Math.floor(Math.random() * 250));
+    }
+  }
+  throw lastErr;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return NextResponse.json({ error: 'サーバー設定エラー: GEMINI_API_KEY が未設定です' }, { status: 500 });
+
+    const formData = await req.formData();
+    const category = String(formData.get('category') ?? '未選択');
+    const note = String(formData.get('note') ?? '').trim();
+    const answers = String(formData.get('answers') ?? '').trim();
+    const files = formData.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
+
+    if (files.length === 0) return NextResponse.json({ error: '画像を1枚以上アップロードしてください' }, { status: 400 });
+    if (files.length > MAX_IMAGES) return NextResponse.json({ error: `画像は最大${MAX_IMAGES}枚までです` }, { status: 400 });
+    if (files.find((f) => f.size > MAX_IMAGE_BYTES)) return NextResponse.json({ error: '1枚あたり4MB以下の画像にしてください' }, { status: 400 });
+
+    const imageParts = await Promise.all(
+      files.map(async (f) => ({ inlineData: { data: Buffer.from(await f.arrayBuffer()).toString('base64'), mimeType: f.type || 'image/jpeg' } }))
+    );
+
+    const userPrompt = [
+      `選択された品目: ${category}`,
+      `ユーザー・現場からの補足メモ: ${note || 'なし'}`,
+      answers ? `追加確認への回答:\n${answers}` : '',
+      buildVentCalcNote(category, `${note}\n${answers}`),
+      '添付写真から既存機器を特定し、同一メーカーの後継機種（recommendations）と他社メーカーの同等品（cross_maker_equivalents）の両方、および必要部材を判定してください。',
+    ].filter(Boolean).join('\n');
+
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await generateWithRetry(ai, userPrompt, imageParts);
+    if (!response.text) return NextResponse.json({ error: 'AIから空の応答が返りました。再試行してください' }, { status: 502 });
+
+    let parsed: unknown;
+    try {
+      parsed = parseModelJson(response.text);
+    } catch {
+      console.error('Invalid JSON from Gemini:', response.text);
+      return NextResponse.json({ error: 'AIの応答形式を解析できませんでした。再試行してください' }, { status: 502 });
+    }
+
+    return NextResponse.json(sanitizeResult(parsed, category));
+  } catch (error) {
+    console.error('Diagnose API error:', error);
+    return NextResponse.json({ error: '診断処理中にエラーが発生しました' }, { status: 500 });
+  }
+}
