@@ -51,7 +51,7 @@ export interface DiagnosisResultData {
   cross_maker_equivalents?: RecommendationItem[];
 }
 
-interface DiagnosisResultViewProps {
+interface Props {
   result: DiagnosisResultData;
   mode: 'user' | 'pro';
   onSubmitAnswers?: (answersText: string) => void;
@@ -63,112 +63,58 @@ export default function DiagnosisResultView({
   mode,
   onSubmitAnswers,
   isSubmitting = false,
-}: DiagnosisResultViewProps) {
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
+}: Props) {
+  const [answers, setAnswers] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
 
   if (!result) return null;
 
   const existing = result.existing_device ?? {};
-  const specs = existing.detected_specs ?? {};
-  const specEntries = Object.entries(specs);
-  const questions = Array.isArray(result.missing_info_questions)
-    ? result.missing_info_questions
-    : [];
-  const recommendations = Array.isArray(result.recommendations)
-    ? result.recommendations
-    : [];
-  const equivalents = Array.isArray(result.cross_maker_equivalents)
-    ? result.cross_maker_equivalents
-    : [];
-
-  const handleSelectChoice = (qIndex: number, value: string) => {
-    setSelectedAnswers((prev) => ({ ...prev, [qIndex]: value }));
-  };
+  const specEntries = Object.entries(existing.detected_specs ?? {});
+  const questions = Array.isArray(result.missing_info_questions) ? result.missing_info_questions : [];
+  const recs = Array.isArray(result.recommendations) ? result.recommendations : [];
+  const eqs = Array.isArray(result.cross_maker_equivalents) ? result.cross_maker_equivalents : [];
 
   const handleSendAnswers = () => {
     if (!onSubmitAnswers) return;
-    const lines = questions
+    const text = questions
       .map((q, idx) => {
-        const qText =
-          mode === 'pro'
-            ? q.question_for_pro || q.question_for_user
-            : q.question_for_user || q.question_for_pro;
-        const ans = selectedAnswers[idx]?.trim();
+        const qText = mode === 'pro' ? q.question_for_pro || q.question_for_user : q.question_for_user || q.question_for_pro;
+        const ans = answers[idx]?.trim();
         return ans ? `Q: ${qText}\nA: ${ans}` : '';
       })
-      .filter(Boolean);
-
-    if (lines.length === 0) return;
-    onSubmitAnswers(lines.join('\n\n'));
+      .filter(Boolean)
+      .join('\n\n');
+    if (text) onSubmitAnswers(text);
   };
 
-  const buildKarteText = () => {
-    const lines: string[] = [];
-    lines.push('【設備博士 診断カルテ】');
-    lines.push(`品目: ${result.category || '未分類'}`);
-    lines.push(
-      `既存機器: ${existing.maker || '不明'} / ${existing.model_number || '特定不可'}${
-        existing.estimated_year ? `（推定: ${existing.estimated_year}）` : ''
-      }`
-    );
-
+  const handleCopyKarte = async () => {
+    const lines = [
+      '【設備博士 診断カルテ】',
+      `品目: ${result.category || '未分類'}`,
+      `既存機器: ${existing.maker || '不明'} / ${existing.model_number || '特定不可'}${existing.estimated_year ? `（推定: ${existing.estimated_year}）` : ''}`,
+    ];
     if (specEntries.length > 0) {
       lines.push('--- 判定仕様 ---');
       specEntries.forEach(([k, v]) => lines.push(`・${k}: ${v}`));
     }
-
-    if (recommendations.length > 0) {
-      lines.push('');
-      lines.push('■ 同一メーカー後継機種');
-      recommendations.forEach((rec, i) => {
-        lines.push(
-          `${i + 1}. ${rec.maker} ${rec.model_number} ${
-            rec.product_name ? `(${rec.product_name})` : ''
-          }`
-        );
-        if (rec.pro_view?.compatibility_note) {
-          lines.push(`   互換/施工: ${rec.pro_view.compatibility_note}`);
-        }
-        if (rec.pro_view?.required_optional_parts?.length) {
-          const parts = rec.pro_view.required_optional_parts
-            .map((p) => `${p.part_name}[${p.condition}]`)
-            .join('、');
-          lines.push(`   別売部材: ${parts}`);
+    const appendItems = (title: string, items: RecommendationItem[]) => {
+      if (items.length === 0) return;
+      lines.push('', title);
+      items.forEach((item, i) => {
+        lines.push(`${i + 1}. ${item.maker} ${item.model_number}${item.product_name ? ` (${item.product_name})` : ''}`);
+        if (item.comparison_point) lines.push(`   一致点: ${item.comparison_point}`);
+        if (item.pro_view?.compatibility_note) lines.push(`   互換/施工: ${item.pro_view.compatibility_note}`);
+        if (item.pro_view?.required_optional_parts?.length) {
+          lines.push(`   別売部材: ${item.pro_view.required_optional_parts.map((p) => `${p.part_name}[${p.condition}]`).join('、')}`);
         }
       });
-    }
+    };
+    appendItems('■ 同一メーカー後継機種', recs);
+    appendItems('■ 他社メーカー同等品（代替候補）', eqs);
 
-    if (equivalents.length > 0) {
-      lines.push('');
-      lines.push('■ 他社メーカー同等品（代替候補）');
-      equivalents.forEach((eq, i) => {
-        lines.push(
-          `${i + 1}. ${eq.maker} ${eq.model_number} ${
-            eq.product_name ? `(${eq.product_name})` : ''
-          }`
-        );
-        if (eq.comparison_point) {
-          lines.push(`   一致点: ${eq.comparison_point}`);
-        }
-        if (eq.pro_view?.compatibility_note) {
-          lines.push(`   互換/施工: ${eq.pro_view.compatibility_note}`);
-        }
-        if (eq.pro_view?.required_optional_parts?.length) {
-          const parts = eq.pro_view.required_optional_parts
-            .map((p) => `${p.part_name}[${p.condition}]`)
-            .join('、');
-          lines.push(`   別売部材: ${parts}`);
-        }
-      });
-    }
-
-    return lines.join('\n');
-  };
-
-  const handleCopyKarte = async () => {
     try {
-      await navigator.clipboard.writeText(buildKarteText());
+      await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -176,32 +122,25 @@ export default function DiagnosisResultView({
     }
   };
 
-  const renderCard = (
-    item: RecommendationItem,
-    index: number,
-    variant: 'successor' | 'equivalent'
-  ) => {
-    const isEq = variant === 'equivalent';
-    const cardStyle = isEq
-      ? 'rounded-xl border-2 border-indigo-200 bg-indigo-50/30 p-4 shadow-sm'
-      : 'rounded-xl border-2 border-emerald-200 bg-white p-4 shadow-sm';
-    const badgeStyle = isEq
-      ? 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white'
-      : 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white';
-
-    return h(
+  const renderCard = (item: RecommendationItem, idx: number, isEq: boolean) =>
+    h(
       'div',
-      { key: `${variant}-${item.model_number}-${index}`, className: cardStyle },
+      {
+        key: `${isEq ? 'eq' : 'rec'}-${item.model_number}-${idx}`,
+        className: `rounded-xl border-2 p-4 shadow-sm ${isEq ? 'border-indigo-200 bg-indigo-50/30' : 'border-emerald-200 bg-white'}`,
+      },
       h(
         'div',
         { className: 'flex flex-wrap items-center gap-2 mb-2' },
-        h('span', { className: badgeStyle }, item.tier || (isEq ? '他社同等品' : '標準後継')),
+        h(
+          'span',
+          { className: `text-xs font-bold px-2.5 py-0.5 rounded-full text-white ${isEq ? 'bg-indigo-600' : 'bg-emerald-600'}` },
+          item.tier || (isEq ? '他社同等品' : '標準後継')
+        ),
         h('span', { className: 'text-sm font-bold text-slate-700' }, item.maker)
       ),
       h('div', { className: 'text-lg font-extrabold text-slate-900' }, item.model_number),
-      item.product_name
-        ? h('div', { className: 'text-sm text-slate-600 mb-3' }, item.product_name)
-        : null,
+      item.product_name ? h('div', { className: 'text-sm text-slate-600 mb-3' }, item.product_name) : null,
       isEq && item.comparison_point
         ? h(
             'div',
@@ -215,22 +154,14 @@ export default function DiagnosisResultView({
             'div',
             { className: 'space-y-2.5 text-sm text-slate-700' },
             item.user_view?.doctor_comment
-              ? h(
-                  'p',
-                  { className: 'leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100' },
-                  item.user_view.doctor_comment
-                )
+              ? h('p', { className: 'leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100' }, item.user_view.doctor_comment)
               : null,
-            item.user_view?.key_benefits && item.user_view.key_benefits.length > 0
+            item.user_view?.key_benefits?.length
               ? h(
                   'div',
                   null,
                   h('div', { className: 'text-xs font-bold text-slate-500 mb-1' }, 'おすすめポイント'),
-                  h(
-                    'ul',
-                    { className: 'list-disc list-inside space-y-1 text-slate-700' },
-                    item.user_view.key_benefits.map((b, i) => h('li', { key: i }, b))
-                  )
+                  h('ul', { className: 'list-disc list-inside space-y-1' }, item.user_view.key_benefits.map((b, i) => h('li', { key: i }, b)))
                 )
               : null,
             item.user_view?.estimated_total_price_jpy
@@ -261,8 +192,7 @@ export default function DiagnosisResultView({
                   h('p', { className: 'leading-relaxed' }, item.pro_view.compatibility_note)
                 )
               : null,
-            item.pro_view?.required_optional_parts &&
-              item.pro_view.required_optional_parts.length > 0
+            item.pro_view?.required_optional_parts?.length
               ? h(
                   'div',
                   null,
@@ -270,21 +200,57 @@ export default function DiagnosisResultView({
                   h(
                     'ul',
                     { className: 'space-y-1' },
-                    item.pro_view.required_optional_parts.map((part, i) =>
+                    item.pro_view.required_optional_parts.map((p, i) =>
                       h(
                         'li',
                         { key: i, className: 'text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5' },
-                        h('span', { className: 'font-bold text-slate-900' }, part.part_name),
-                        h('span', { className: 'text-slate-600' }, `（${part.condition}）`)
+                        h('span', { className: 'font-bold text-slate-900' }, p.part_name),
+                        h('span', { className: 'text-slate-600' }, `（${p.condition}）`)
                       )
                     )
                   )
                 )
               : null,
-            item.pro_view?.installation_warnings &&
-              item.pro_view.installation_warnings.length > 0
+            item.pro_view?.installation_warnings?.length
               ? h(
                   'div',
                   { className: 'bg-rose-50 border border-rose-200 rounded-lg p-2.5' },
                   h('div', { className: 'text-xs font-bold text-rose-800 mb-1' }, '施工上の注意点'),
-                  h(
+                  h('ul', { className: 'list-disc list-inside space-y-1 text-xs text-rose-900' }, item.pro_view.installation_warnings.map((w, i) => h('li', { key: i }, w)))
+                )
+              : null,
+            item.pro_view?.reference_list_price_jpy
+              ? h(
+                  'div',
+                  { className: 'text-xs text-slate-600 flex justify-between border-t border-slate-200 pt-2' },
+                  h('span', null, '希望小売価格目安'),
+                  h('span', { className: 'font-bold' }, item.pro_view.reference_list_price_jpy)
+                )
+              : null
+          )
+    );
+
+  return h(
+    'div',
+    { className: 'space-y-6 mt-6' },
+    h(
+      'div',
+      { className: 'flex items-center justify-between border-b border-slate-200 pb-3' },
+      h('h2', { className: 'text-xl font-extrabold text-slate-900' }, '診断結果'),
+      h(
+        'button',
+        { type: 'button', onClick: handleCopyKarte, className: 'rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700' },
+        copied ? 'コピーしました！' : '診断カルテをコピー'
+      )
+    ),
+    h(
+      'div',
+      { className: 'rounded-xl border border-slate-200 bg-slate-50 p-4' },
+      h(
+        'div',
+        { className: 'flex flex-wrap items-center justify-between gap-2 mb-1' },
+        h('span', { className: 'text-xs font-bold text-slate-500' }, `既存機器の特定結果（${result.category || '未分類'}）`),
+        typeof existing.confidence_score === 'number'
+          ? h('span', { className: 'text-xs font-semibold bg-white border border-slate-200 px-2 py-0.5 rounded text-slate-600' }, `確信度: ${Math.round(existing.confidence_score * 100)}%`)
+          : null
+      ),
