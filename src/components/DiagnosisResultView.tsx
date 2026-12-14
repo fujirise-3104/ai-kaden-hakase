@@ -37,7 +37,7 @@ export interface MissingInfoQuestion {
 }
 
 export interface DiagnosisResultData {
-  status?: 'identified' | 'need_more_info' | 'unidentifiable' | string;
+  status?: string;
   category?: string;
   existing_device?: {
     maker?: string;
@@ -176,50 +176,36 @@ export default function DiagnosisResultView({
     }
   };
 
-  const renderCandidateCard = (
+  const renderCard = (
     item: RecommendationItem,
     index: number,
     variant: 'successor' | 'equivalent'
   ) => {
-    const isEquivalent = variant === 'equivalent';
-    const borderClass = isEquivalent
-      ? 'border-indigo-200 bg-indigo-50/30'
-      : 'border-emerald-200 bg-white';
-    const badgeClass = isEquivalent
-      ? 'bg-indigo-600 text-white'
-      : 'bg-emerald-600 text-white';
+    const isEq = variant === 'equivalent';
+    const cardStyle = isEq
+      ? 'rounded-xl border-2 border-indigo-200 bg-indigo-50/30 p-4 shadow-sm'
+      : 'rounded-xl border-2 border-emerald-200 bg-white p-4 shadow-sm';
+    const badgeStyle = isEq
+      ? 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white'
+      : 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white';
 
     return h(
       'div',
-      {
-        key: `${variant}-${item.model_number}-${index}`,
-        className: `rounded-xl border-2 p-4 shadow-sm ${borderClass}`,
-      },
+      { key: `${variant}-${item.model_number}-${index}`, className: cardStyle },
       h(
         'div',
         { className: 'flex flex-wrap items-center gap-2 mb-2' },
-        h(
-          'span',
-          { className: `text-xs font-bold px-2.5 py-0.5 rounded-full ${badgeClass}` },
-          item.tier || (isEquivalent ? '他社同等品' : '標準後継')
-        ),
+        h('span', { className: badgeStyle }, item.tier || (isEq ? '他社同等品' : '標準後継')),
         h('span', { className: 'text-sm font-bold text-slate-700' }, item.maker)
       ),
-      h(
-        'div',
-        { className: 'text-lg font-extrabold text-slate-900 tracking-tight' },
-        item.model_number
-      ),
+      h('div', { className: 'text-lg font-extrabold text-slate-900' }, item.model_number),
       item.product_name
         ? h('div', { className: 'text-sm text-slate-600 mb-3' }, item.product_name)
         : null,
-      isEquivalent && item.comparison_point
+      isEq && item.comparison_point
         ? h(
             'div',
-            {
-              className:
-                'mb-3 rounded-lg bg-indigo-100/80 px-3 py-2 text-xs text-indigo-950 font-medium',
-            },
+            { className: 'mb-3 rounded-lg bg-indigo-100/80 px-3 py-2 text-xs text-indigo-950' },
             h('span', { className: 'font-bold' }, '選定ポイント：'),
             item.comparison_point
           )
@@ -231,10 +217,7 @@ export default function DiagnosisResultView({
             item.user_view?.doctor_comment
               ? h(
                   'p',
-                  {
-                    className:
-                      'leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100',
-                  },
+                  { className: 'leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100' },
                   item.user_view.doctor_comment
                 )
               : null,
@@ -242,11 +225,7 @@ export default function DiagnosisResultView({
               ? h(
                   'div',
                   null,
-                  h(
-                    'div',
-                    { className: 'text-xs font-bold text-slate-500 mb-1' },
-                    'おすすめポイント'
-                  ),
+                  h('div', { className: 'text-xs font-bold text-slate-500 mb-1' }, 'おすすめポイント'),
                   h(
                     'ul',
                     { className: 'list-disc list-inside space-y-1 text-slate-700' },
@@ -257,20 +236,9 @@ export default function DiagnosisResultView({
             item.user_view?.estimated_total_price_jpy
               ? h(
                   'div',
-                  {
-                    className:
-                      'flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2',
-                  },
-                  h(
-                    'span',
-                    { className: 'text-xs font-bold text-amber-900' },
-                    '工事費込相場目安'
-                  ),
-                  h(
-                    'span',
-                    { className: 'text-sm font-extrabold text-amber-950' },
-                    item.user_view.estimated_total_price_jpy
-                  )
+                  { className: 'flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2' },
+                  h('span', { className: 'text-xs font-bold text-amber-900' }, '工事費込相場目安'),
+                  h('span', { className: 'text-sm font-extrabold text-amber-950' }, item.user_view.estimated_total_price_jpy)
                 )
               : null,
             item.user_view?.advice_for_ordering
@@ -289,11 +257,7 @@ export default function DiagnosisResultView({
               ? h(
                   'div',
                   { className: 'bg-slate-50 p-3 rounded-lg border border-slate-200' },
-                  h(
-                    'div',
-                    { className: 'text-xs font-bold text-slate-500 mb-1' },
-                    '互換性・施工条件'
-                  ),
+                  h('div', { className: 'text-xs font-bold text-slate-500 mb-1' }, '互換性・施工条件'),
                   h('p', { className: 'leading-relaxed' }, item.pro_view.compatibility_note)
                 )
               : null,
@@ -302,16 +266,25 @@ export default function DiagnosisResultView({
               ? h(
                   'div',
                   null,
-                  h(
-                    'div',
-                    { className: 'text-xs font-bold text-slate-500 mb-1' },
-                    '必要別売部材'
-                  ),
+                  h('div', { className: 'text-xs font-bold text-slate-500 mb-1' }, '必要別売部材'),
                   h(
                     'ul',
                     { className: 'space-y-1' },
                     item.pro_view.required_optional_parts.map((part, i) =>
                       h(
                         'li',
-                        {
-                          key: i,
+                        { key: i, className: 'text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5' },
+                        h('span', { className: 'font-bold text-slate-900' }, part.part_name),
+                        h('span', { className: 'text-slate-600' }, `（${part.condition}）`)
+                      )
+                    )
+                  )
+                )
+              : null,
+            item.pro_view?.installation_warnings &&
+              item.pro_view.installation_warnings.length > 0
+              ? h(
+                  'div',
+                  { className: 'bg-rose-50 border border-rose-200 rounded-lg p-2.5' },
+                  h('div', { className: 'text-xs font-bold text-rose-800 mb-1' }, '施工上の注意点'),
+                  h(
