@@ -180,4 +180,53 @@ export default function DiagnosisResultView({
           )}
         </div>
       </section>
+      {questions.length > 0 && (
+        <section className="bg-amber-50/70 p-5 rounded-xl border border-amber-200 space-y-4">
+          <div className="flex items-center gap-2 text-amber-900">
+            <HelpCircle className="w-5 h-5 text-amber-600 shrink-0" />
+            <h3 className="font-bold text-sm">精度を高めるための追加確認</h3>
+          </div>
+          <div className="space-y-3">
+            {questions.map((q, idx) => {
+              const title = mode === 'pro' ? q.question_for_pro : q.question_for_user;
+              const choices = Array.isArray(q.choices) ? q.choices : [];
+              return (
+                <div key={idx} className="bg-white p-3.5 rounded-lg border border-amber-200/80 space-y-2">
+                  <p className="text-sm font-bold text-slate-800">Q{idx + 1}. {title}</p>
+                  {choices.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {choices.map((c) => (
+                        <button key={c} type="button" onClick={() => setAnswers((prev) => ({ ...prev, [idx]: c }))} className={`px-2.5 py-1 rounded text-xs font-semibold border ${answers[idx] === c ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}`}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <input type="text" value={answers[idx] || ''} onChange={(e) => setAnswers((prev) => ({ ...prev, [idx]: e.target.value }))} placeholder="回答を選択または自由入力" className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" disabled={loading} onClick={onReDiagnose} className="w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm flex items-center justify-center gap-2">
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />{loading ? '再診断中...' : '回答を反映して再診断する'}
+          </button>
+        </section>
+      )}
+
+      <section className="space-y-4">
+        <h3 className="font-bold text-sm text-slate-600 px-1">同一メーカー推奨後継機種・交換プラン（{recs.length}件）</h3>
+        {recs.length === 0 ? (
+          <div className="bg-white p-5 rounded-xl border text-sm text-slate-500">適合機種の候補が見つかりませんでした。追加情報や別角度の写真で再試行してください。</div>
+        ) : recs.map((rec, idx) => renderCard(rec, idx, false))}
+      </section>
+
+      {eqs.length > 0 && (
+        <section className="space-y-4">
+          <h3 className="font-bold text-sm text-indigo-800 px-1">他社メーカー同等品・代替プラン（{eqs.length}件）</h3>
+          {eqs.map((eq, idx) => renderCard(eq, idx, true))}
+        </section>
+      )}
+    </div>
+  );
+}
 
