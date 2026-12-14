@@ -24,7 +24,6 @@ export interface Recommendation {
   maker: string;
   model_number: string;
   product_name: string;
-  comparison_point?: string;
   user_view: {
     doctor_comment: string;
     key_benefits: string[];
@@ -54,5 +53,4 @@ export interface DiagnosisResult {
   };
   missing_info_questions: MissingInfoQuestion[];
   recommendations: Recommendation[];
-  cross_maker_equivalents?: Recommendation[];
 }
