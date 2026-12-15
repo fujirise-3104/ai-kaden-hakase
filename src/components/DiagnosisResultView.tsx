@@ -10,13 +10,12 @@ import { DiagnosisResult } from '@/types/diagnosis';
 type Candidate = DiagnosisResult['recommendations'][number] & { comparison_point?: string };
 type ExtResult = DiagnosisResult & { cross_maker_equivalents?: Candidate[] };
 
-// ★独自ドメイン取得・ASP登録後にここを書き換えるだけでアフィリエイトリンクになります
 const AFFILIATE = {
-  rakutenId: '', // 楽天アフィリエイトID（例: '12345678.90abcdef.12345678.90abcdef'）
-  amazonTag: '', // Amazonアソシエイトタグ（例: 'setsubihakase-22'）
-  yahooSid: '',  // バリューコマース Yahoo!ショッピング sid
-  yahooPid: '',  // バリューコマース Yahoo!ショッピング pid
-  estimateUrl: '', // A8.net等の「交換工事一括見積り」アフィリエイトURL
+  rakutenId: '',
+  amazonTag: '',
+  yahooSid: '',
+  yahooPid: '',
+  estimateUrl: '',
 };
 
 interface Props {
@@ -30,6 +29,8 @@ interface Props {
   copied: boolean;
 }
 
+const P = 'https' + '://';
+
 function cleanKeyword(maker?: string, model?: string) {
   const m1 = (maker || '').replace(/メーカー不明/g, '').trim();
   const m2 = (model || '').replace(/特定不可|（要メーカー適合表確認）|（.*?）/g, '').trim();
@@ -37,24 +38,18 @@ function cleanKeyword(maker?: string, model?: string) {
 }
 
 function docUrl(maker?: string, model?: string, doc = '仕様書 寸法図') {
-  const kw = cleanKeyword(maker, model);
-  return 'https://google.com' + encodeURIComponent([kw, doc].filter(Boolean).join(' '));
+  const q = encodeURIComponent([cleanKeyword(maker, model), doc].filter(Boolean).join(' '));
+  return P + 'https://google.com' + q;
 }
 
 function shopUrls(maker?: string, model?: string) {
-  const kw = cleanKeyword(maker, model);
-  const enc = encodeURIComponent(kw);
-  const rakutenSearch = `https://rakuten.co.jp{enc}/`;
-  const rakuten = AFFILIATE.rakutenId
-    ? `https://rakuten.co.jp{AFFILIATE.rakutenId}/?pc=${encodeURIComponent(rakutenSearch)}`
-    : rakutenSearch;
-  const amazon = AFFILIATE.amazonTag
-    ? `https://amazon.co.jp{enc}&tag=${AFFILIATE.amazonTag}`
-    : `https://amazon.co.jp{enc}`;
-  const yahooSearch = `https://yahoo.co.jp{enc}`;
-  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid
-    ? `https://valuecommerce.com{AFFILIATE.yahooSid}&pid=${AFFILIATE.yahooPid}&vc_url=${encodeURIComponent(yahooSearch)}`
-    : yahooSearch;
+  const enc = encodeURIComponent(cleanKeyword(maker, model));
+  const rBase = P + 'search.rakuten.co.jp/search/mall/' + enc + '/';
+  const rakuten = AFFILIATE.rakutenId ? P + 'hb.afl.rakuten.co.jp/hgc/' + AFFILIATE.rakutenId + '/?pc=' + encodeURIComponent(rBase) : rBase;
+  const aBase = P + 'www.amazon.co.jp/s?k=' + enc;
+  const amazon = AFFILIATE.amazonTag ? aBase + '&tag=' + AFFILIATE.amazonTag : aBase;
+  const yBase = P + 'shopping.yahoo.co.jp/search?p=' + enc;
+  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid ? P + 'https://valuecommerce.com' + AFFILIATE.yahooSid + '&pid=' + AFFILIATE.yahooPid + '&vc_url=' + encodeURIComponent(yBase) : yBase;
   return { rakuten, amazon, yahoo };
 }
 
@@ -84,13 +79,11 @@ export default function DiagnosisResultView({
             <h4 className="text-lg font-extrabold text-slate-900">{rec?.maker} {rec?.model_number}</h4>
             {rec?.product_name && <p className="text-xs text-slate-500 mt-0.5">{rec.product_name}</p>}
           </div>
-
           {isEq && rec?.comparison_point && (
             <div className="bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-lg text-xs text-indigo-950 font-medium">
               <span className="font-bold">選定ポイント：</span>{rec.comparison_point}
             </div>
           )}
-
           {rec?.model_number && (
             <div className="flex flex-wrap gap-2 pt-1">
               <a href={docUrl(rec?.maker, rec?.model_number, '仕様書 承認図')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm hover:bg-blue-700">
@@ -177,15 +170,9 @@ export default function DiagnosisResultView({
               <ShoppingCart className="w-3.5 h-3.5" />本体価格・在庫を通販サイトで調べる
             </span>
             <div className="grid grid-cols-3 gap-2">
-              <a href={shops.rakuten} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-rose-600 text-white hover:bg-rose-700">
-                楽天市場
-              </a>
-              <a href={shops.amazon} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-amber-500 text-slate-950 hover:bg-amber-600">
-                Amazon
-              </a>
-              <a href={shops.yahoo} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-red-600 text-white hover:bg-red-700">
-                Yahoo!
-              </a>
+              <a href={shops.rakuten} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-rose-600 text-white hover:bg-rose-700">楽天市場</a>
+              <a href={shops.amazon} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-amber-500 text-slate-950 hover:bg-amber-600">Amazon</a>
+              <a href={shops.yahoo} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-red-600 text-white hover:bg-red-700">Yahoo!</a>
             </div>
           </div>
         )}
@@ -263,21 +250,18 @@ export default function DiagnosisResultView({
           </button>
         </section>
       )}
-
       <section className="space-y-4">
         <h3 className="font-bold text-sm text-slate-600 px-1">同一メーカー推奨後継機種・交換プラン（{recs.length}件）</h3>
         {recs.length === 0 ? (
           <div className="bg-white p-5 rounded-xl border text-sm text-slate-500">適合機種の候補が見つかりませんでした。追加情報や別角度の写真で再試行してください。</div>
         ) : recs.map((rec, idx) => renderCard(rec, idx, false))}
       </section>
-
       {eqs.length > 0 && (
         <section className="space-y-4">
           <h3 className="font-bold text-sm text-indigo-800 px-1">他社メーカー同等品・代替プラン（{eqs.length}件）</h3>
           {eqs.map((eq, idx) => renderCard(eq, idx, true))}
         </section>
       )}
-
       {mode === 'user' && AFFILIATE.estimateUrl && (
         <section className="bg-emerald-50/70 p-5 rounded-xl border border-emerald-200 space-y-2.5">
           <div className="flex items-center gap-2 text-emerald-900">
