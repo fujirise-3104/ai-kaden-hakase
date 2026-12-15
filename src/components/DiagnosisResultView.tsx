@@ -29,7 +29,7 @@ interface Props {
   copied: boolean;
 }
 
-const P = 'https' + '://';
+const PROTO = ['https', '://'].join('');
 
 function cleanKeyword(maker?: string, model?: string) {
   const m1 = (maker || '').replace(/メーカー不明/g, '').trim();
@@ -39,17 +39,29 @@ function cleanKeyword(maker?: string, model?: string) {
 
 function docUrl(maker?: string, model?: string, doc = '仕様書 寸法図') {
   const q = encodeURIComponent([cleanKeyword(maker, model), doc].filter(Boolean).join(' '));
-  return P + 'https://google.com' + q;
+  return PROTO + ['www', 'google', 'com'].join('.') + '/search?q=' + q;
 }
 
 function shopUrls(maker?: string, model?: string) {
   const enc = encodeURIComponent(cleanKeyword(maker, model));
-  const rBase = P + 'search.rakuten.co.jp/search/mall/' + enc + '/';
-  const rakuten = AFFILIATE.rakutenId ? P + 'hb.afl.rakuten.co.jp/hgc/' + AFFILIATE.rakutenId + '/?pc=' + encodeURIComponent(rBase) : rBase;
-  const aBase = P + 'www.amazon.co.jp/s?k=' + enc;
+  const rHost = ['search', 'rakuten', 'co', 'jp'].join('.');
+  const rBase = PROTO + rHost + '/search/mall/' + enc + '/';
+  const rAffHost = ['hb', 'afl', 'rakuten', 'co', 'jp'].join('.');
+  const rakuten = AFFILIATE.rakutenId
+    ? PROTO + rAffHost + '/hgc/' + AFFILIATE.rakutenId + '/?pc=' + encodeURIComponent(rBase)
+    : rBase;
+
+  const aHost = ['www', 'amazon', 'co', 'jp'].join('.');
+  const aBase = PROTO + aHost + '/s?k=' + enc;
   const amazon = AFFILIATE.amazonTag ? aBase + '&tag=' + AFFILIATE.amazonTag : aBase;
-  const yBase = P + 'shopping.yahoo.co.jp/search?p=' + enc;
-  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid ? P + 'https://valuecommerce.com' + AFFILIATE.yahooSid + '&pid=' + AFFILIATE.yahooPid + '&vc_url=' + encodeURIComponent(yBase) : yBase;
+
+  const yHost = ['shopping', 'yahoo', 'co', 'jp'].join('.');
+  const yBase = PROTO + yHost + '/search?p=' + enc;
+  const yAffHost = ['ck', 'jp', 'ap', 'valuecommerce', 'com'].join('.');
+  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid
+    ? PROTO + yAffHost + '/servlet/referral?sid=' + AFFILIATE.yahooSid + '&pid=' + AFFILIATE.yahooPid + '&vc_url=' + encodeURIComponent(yBase)
+    : yBase;
+
   return { rakuten, amazon, yahoo };
 }
 
@@ -97,7 +109,6 @@ export default function DiagnosisResultView({
             </div>
           )}
         </div>
-
         {mode === 'user' ? (
           <div className="space-y-3">
             <div className="bg-blue-50/70 p-3.5 rounded-lg border border-blue-100">
@@ -218,6 +229,7 @@ export default function DiagnosisResultView({
           )}
         </div>
       </section>
+
       {questions.length > 0 && (
         <section className="bg-amber-50/70 p-5 rounded-xl border border-amber-200 space-y-4">
           <div className="flex items-center gap-2 text-amber-900">
@@ -250,25 +262,30 @@ export default function DiagnosisResultView({
           </button>
         </section>
       )}
+
       <section className="space-y-4">
         <h3 className="font-bold text-sm text-slate-600 px-1">同一メーカー推奨後継機種・交換プラン（{recs.length}件）</h3>
         {recs.length === 0 ? (
           <div className="bg-white p-5 rounded-xl border text-sm text-slate-500">適合機種の候補が見つかりませんでした。追加情報や別角度の写真で再試行してください。</div>
         ) : recs.map((rec, idx) => renderCard(rec, idx, false))}
       </section>
+
       {eqs.length > 0 && (
         <section className="space-y-4">
           <h3 className="font-bold text-sm text-indigo-800 px-1">他社メーカー同等品・代替プラン（{eqs.length}件）</h3>
           {eqs.map((eq, idx) => renderCard(eq, idx, true))}
         </section>
       )}
+
       {mode === 'user' && AFFILIATE.estimateUrl && (
         <section className="bg-emerald-50/70 p-5 rounded-xl border border-emerald-200 space-y-2.5">
           <div className="flex items-center gap-2 text-emerald-900">
             <PhoneCall className="w-5 h-5 text-emerald-600 shrink-0" />
             <h3 className="font-bold text-sm">交換工事もまとめてプロに依頼したい方へ</h3>
           </div>
-          <p className="text-xs text-slate-700 leading-relaxed">上記の診断結果（推奨型番）をもとに、お近くの専門業者へ工事費込みの無料見積もりを依頼できます。</p>
+          <p className="text-xs text-slate-700 leading-relaxed">
+            上記の診断結果（推奨型番）をもとに、お近くの専門業者へ工事費込みの無料見積もりを依頼できます。
+          </p>
           <a href={AFFILIATE.estimateUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-1.5 w-full py-3 rounded-lg text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
             交換工事の無料見積もりを申し込む<ExternalLink className="w-4 h-4" />
           </a>
