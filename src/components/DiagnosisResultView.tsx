@@ -11,10 +11,9 @@ type Candidate = DiagnosisResult['recommendations'][number] & { comparison_point
 type ExtResult = DiagnosisResult & { cross_maker_equivalents?: Candidate[] };
 
 const AFFILIATE = {
-  rakutenId: '',
-  amazonTag: '',
-  yahooSid: '',
-  yahooPid: '',
+  moshimoRakutenAid: '5988654',
+  moshimoAmazonAid: '',
+  moshimoYahooAid: '5988660',
   estimateUrl: '',
 };
 
@@ -42,24 +41,26 @@ function docUrl(maker?: string, model?: string, doc = '仕様書 寸法図') {
   return PROTO + ['www', 'google', 'com'].join('.') + '/search?q=' + q;
 }
 
+function moshimoClickUrl(aid: string, pid: number, pcid: number, plid: number, targetUrl: string) {
+  const host = ['af', 'moshimo', 'com'].join('.');
+  return PROTO + host + '/af/c/click?a_id=' + aid + '&p_id=' + pid + '&pc_id=' + pcid + '&pl_id=' + plid + '&url=' + encodeURIComponent(targetUrl);
+}
+
 function shopUrls(maker?: string, model?: string) {
   const enc = encodeURIComponent(cleanKeyword(maker, model));
-  const rHost = ['search', 'rakuten', 'co', 'jp'].join('.');
-  const rBase = PROTO + rHost + '/search/mall/' + enc + '/';
-  const rAffHost = ['hb', 'afl', 'rakuten', 'co', 'jp'].join('.');
-  const rakuten = AFFILIATE.rakutenId
-    ? PROTO + rAffHost + '/hgc/' + AFFILIATE.rakutenId + '/?pc=' + encodeURIComponent(rBase)
+  const rBase = PROTO + ['search', 'rakuten', 'co', 'jp'].join('.') + '/search/mall/' + enc + '/';
+  const rakuten = AFFILIATE.moshimoRakutenAid
+    ? moshimoClickUrl(AFFILIATE.moshimoRakutenAid, 54, 54, 27059, rBase)
     : rBase;
 
-  const aHost = ['www', 'amazon', 'co', 'jp'].join('.');
-  const aBase = PROTO + aHost + '/s?k=' + enc;
-  const amazon = AFFILIATE.amazonTag ? aBase + '&tag=' + AFFILIATE.amazonTag : aBase;
+  const aBase = PROTO + ['www', 'amazon', 'co', 'jp'].join('.') + '/s?k=' + enc;
+  const amazon = AFFILIATE.moshimoAmazonAid
+    ? moshimoClickUrl(AFFILIATE.moshimoAmazonAid, 170, 185, 27060, aBase)
+    : aBase;
 
-  const yHost = ['shopping', 'yahoo', 'co', 'jp'].join('.');
-  const yBase = PROTO + yHost + '/search?p=' + enc;
-  const yAffHost = ['ck', 'jp', 'ap', 'valuecommerce', 'com'].join('.');
-  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid
-    ? PROTO + yAffHost + '/servlet/referral?sid=' + AFFILIATE.yahooSid + '&pid=' + AFFILIATE.yahooPid + '&vc_url=' + encodeURIComponent(yBase)
+  const yBase = PROTO + ['shopping', 'yahoo', 'co', 'jp'].join('.') + '/search?first=1&p=' + enc;
+  const yahoo = AFFILIATE.moshimoYahooAid
+    ? moshimoClickUrl(AFFILIATE.moshimoYahooAid, 1225, 1925, 27061, yBase)
     : yBase;
 
   return { rakuten, amazon, yahoo };
@@ -190,7 +191,6 @@ export default function DiagnosisResultView({
       </div>
     );
   };
-
   return (
     <div className="space-y-6">
       <section className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
@@ -283,9 +283,7 @@ export default function DiagnosisResultView({
             <PhoneCall className="w-5 h-5 text-emerald-600 shrink-0" />
             <h3 className="font-bold text-sm">交換工事もまとめてプロに依頼したい方へ</h3>
           </div>
-          <p className="text-xs text-slate-700 leading-relaxed">
-            上記の診断結果（推奨型番）をもとに、お近くの専門業者へ工事費込みの無料見積もりを依頼できます。
-          </p>
+          <p className="text-xs text-slate-700 leading-relaxed">上記の診断結果（推奨型番）をもとに、お近くの専門業者へ工事費込みの無料見積もりを依頼できます。</p>
           <a href={AFFILIATE.estimateUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-1.5 w-full py-3 rounded-lg text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
             交換工事の無料見積もりを申し込む<ExternalLink className="w-4 h-4" />
           </a>
