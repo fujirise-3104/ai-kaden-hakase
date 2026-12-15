@@ -24,6 +24,33 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
 ];
 
+const GUIDES: { title: string; body: string }[] = [
+  {
+    title: '1. 換気扇交換の失敗を防ぐ「必要風量（m³/h）」とダクト径の確認ポイント',
+    body: '天井埋め込み型やパイプファンの換気扇を交換する際は、既存の接続ダクト径（φ100mm・φ150mmなど）と天井開口寸法の一致が必須です。さらに部屋の広さと用途に応じた換気回数を満たす風量を選ぶ必要があります。一般的に厨房・飲食店キッチンは1時間あたり30回、浴室・トイレ・洗面所は8回、事務所は5回、居室の24時間換気は0.5回が目安となり、ダクトの曲がりや長さを考慮して計算値の約1.15倍の余裕を持った機種を選定すると換気不足を防げます。',
+  },
+  {
+    title: '2. ガス給湯器・エコキュートの買い替え前に見るべき「号数・設置タイプ・追い焚き」',
+    body: '給湯器交換では、まず号数（16号・20号・24号）と設置場所（屋外壁掛形・据置形・マンションPS扉内設置形）を確認します。特にPS（パイプシャフト）設置の場合は、本体寸法が数ミリ違うだけで収まらないケースがあるため、メーカー純正のPS取替用金枠が必要になります。また、ノーリツ・リンナイ・パロマなど他社メーカーへ切り替える際は、台所リモコン・浴室リモコンの両方を一式交換する必要があります。',
+  },
+  {
+    title: '3. ビルトイン食洗機の入れ替えで確認する「幅45cm・ディープ型・面材仕様」',
+    body: 'システムキッチン組み込みのビルトイン食洗機は、本体幅（主に45cm幅・一部60cm幅）と高さタイプ（ミドルタイプ・ディープタイプ）の確認が重要です。既存の下部収納キャビネットを残してミドル型へ交換するか、キャビネットを撤去して大容量のディープ型へグレードアップするかで必要な別売部材が変わります。ドアパネル仕様（素地仕上げ・パネル対応・面材対応）の違いも事前に把握しておくと仕上がりに違和感が残りません。',
+  },
+  {
+    title: '4. レンジフード（台所換気扇）をプロペラファンからシロッコファンへ交換する条件',
+    body: '築年数の経った住宅に多い壁付けプロペラファン（羽根が見えるタイプ）から、現代の主流であるスリム型シロッコファンへ交換する場合は、既存の壁開口部を塞ぐ「プロペラファン取替用リニューアル部材キット（不燃枠・アタッチメント）」と、排気ダクトを接続するための防鳥網付きウェザーカバー・アルミフレキダクトの追加手配が必要です。本体幅（60cm・75cm・90cm）と幕板高さも必ず確認しましょう。',
+  },
+  {
+    title: '5. ビルトインガスコンロ・IHクッキングヒーター交換の規格と電源チェック',
+    body: '日本のビルトインコンロおよびビルトインIHは、キャビネット側の開口寸法がJIS規格（幅560mm×奥行460mm）でほぼ統一されているため、天板幅60cmから75cmへのサイズアップも可能です。ただし、ガスコンロからIHクッキングヒーターへ切り替える場合は、分電盤からの単相200V（30A）専用回路の増設と200V専用コンセントの設置工事、さらにガス管の閉栓処置が別途必要になります。',
+  },
+  {
+    title: '6. キッチン・洗面水栓とトイレ交換で必ず確認したい「取付穴径と止水栓」',
+    body: 'ワンホール混合水栓の交換では、天板の取付穴径（現在の主流はφ35〜39mm、古い規格はφ24〜25mm等）によって変換アダプターが必要になる場合があります。また、トイレ便器の交換では「床排水」か「壁排水（床上排水）」かの区分と、床排水の「排水芯（壁から排水管中心までの距離：200mm標準か、305〜540mmのリモデル対応か）」を既存品番から特定することが誤発注を防ぐ最大のポイントです。',
+  },
+];
+
 const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }> = {
   terms: {
     title: '免責事項',
@@ -42,7 +69,6 @@ const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }
     ],
   },
 };
-
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   const url = URL.createObjectURL(file);
@@ -195,8 +221,10 @@ export default function HomePage() {
   const submitBtn = h('button', { type: 'button', onClick: () => run(false), disabled: loading, className: btnCls }, loading ? '診断中...' : 'この写真で診断する');
   const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
   const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
+  const guideCards = GUIDES.map((g, i) => h('article', { key: i, className: 'bg-white p-4 rounded-xl border space-y-1.5' }, h('h3', { className: 'font-bold text-sm text-slate-800' }, g.title), h('p', { className: 'text-xs text-slate-600 leading-relaxed' }, g.body)));
+  const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全6回）'), h('div', { className: 'space-y-3' }, guideCards));
   const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
   const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
   const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'p-1 text-slate-500 hover:text-slate-800' }, h(X, { className: 'w-4 h-4' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((t, i) => h('p', { key: i }, t))))) : null;
-  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode), footer, modal);
+  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode, guideSec), footer, modal);
 }
