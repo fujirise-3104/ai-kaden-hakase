@@ -24,6 +24,25 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
 ];
 
+const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }> = {
+  terms: {
+    title: '免責事項',
+    body: [
+      '1. 当アプリ「設備博士」が提示する診断結果・後継機種・同等品候補・必要部材・風量計算結果は、アップロードされた画像および入力情報をもとにAIが自動生成する参考情報であり、その正確性・完全性・適合性を保証するものではありません。',
+      '2. 実際の機器選定・発注・施工にあたっては、必ず各メーカーの最新カタログ・仕様書・施工説明書をご確認のうえ、有資格者または専門の施工業者による現地確認を行ってください。',
+      '3. 当アプリの情報を利用したことによって生じた機器の誤発注、施工トラブル、損害等について、運営者は一切の責任を負いかねます。',
+    ],
+  },
+  privacy: {
+    title: 'プライバシーポリシー・広告について',
+    body: [
+      '1. アップロードされた画像および入力データは、AIによる設備診断の実行のみに使用し、運営者のサーバー上に永続保存いたしません。個人情報や住所・氏名等が写り込まないようご注意ください。',
+      '2. 当サイトは、楽天市場・Amazon・Yahoo!ショッピングおよび各種アフィリエイトサービスプロバイダ（ASP）が提供するアフィリエイトプログラムに参加しており、適格販売およびサービス申込により紹介料を得る場合があります。',
+      '3. 当サイトでは、利便性向上や利用状況の把握、広告配信のためにCookie（クッキー）を使用することがあります。Cookieはブラウザの設定により無効化することが可能です。',
+    ],
+  },
+};
+
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   const url = URL.createObjectURL(file);
@@ -68,6 +87,7 @@ export default function HomePage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
   const previewsRef = useRef<string[]>([]);
   useEffect(() => { previewsRef.current = previews; }, [previews]);
   useEffect(() => () => { previewsRef.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
@@ -175,5 +195,8 @@ export default function HomePage() {
   const submitBtn = h('button', { type: 'button', onClick: () => run(false), disabled: loading, className: btnCls }, loading ? '診断中...' : 'この写真で診断する');
   const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
   const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
-  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-20' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode));
+  const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
+  const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
+  const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'p-1 text-slate-500 hover:text-slate-800' }, h(X, { className: 'w-4 h-4' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((t, i) => h('p', { key: i }, t))))) : null;
+  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode), footer, modal);
 }
