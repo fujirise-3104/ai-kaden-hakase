@@ -3,12 +3,21 @@
 import React from 'react';
 import {
   CheckCircle2, AlertCircle, HelpCircle, Copy, Check,
-  RefreshCw, Wrench, ShieldAlert, Package, FileText, ExternalLink,
+  RefreshCw, Wrench, ShieldAlert, Package, FileText, ExternalLink, ShoppingCart, PhoneCall,
 } from 'lucide-react';
 import { DiagnosisResult } from '@/types/diagnosis';
 
 type Candidate = DiagnosisResult['recommendations'][number] & { comparison_point?: string };
 type ExtResult = DiagnosisResult & { cross_maker_equivalents?: Candidate[] };
+
+// ★独自ドメイン取得・ASP登録後にここを書き換えるだけでアフィリエイトリンクになります
+const AFFILIATE = {
+  rakutenId: '', // 楽天アフィリエイトID（例: '12345678.90abcdef.12345678.90abcdef'）
+  amazonTag: '', // Amazonアソシエイトタグ（例: 'setsubihakase-22'）
+  yahooSid: '',  // バリューコマース Yahoo!ショッピング sid
+  yahooPid: '',  // バリューコマース Yahoo!ショッピング pid
+  estimateUrl: '', // A8.net等の「交換工事一括見積り」アフィリエイトURL
+};
 
 interface Props {
   result: ExtResult;
@@ -21,10 +30,32 @@ interface Props {
   copied: boolean;
 }
 
-function docUrl(maker?: string, model?: string, doc = '仕様書 寸法図') {
+function cleanKeyword(maker?: string, model?: string) {
   const m1 = (maker || '').replace(/メーカー不明/g, '').trim();
   const m2 = (model || '').replace(/特定不可|（要メーカー適合表確認）|（.*?）/g, '').trim();
-  return 'https://google.com' + encodeURIComponent([m1, m2, doc].filter(Boolean).join(' '));
+  return [m1, m2].filter(Boolean).join(' ');
+}
+
+function docUrl(maker?: string, model?: string, doc = '仕様書 寸法図') {
+  const kw = cleanKeyword(maker, model);
+  return 'https://google.com' + encodeURIComponent([kw, doc].filter(Boolean).join(' '));
+}
+
+function shopUrls(maker?: string, model?: string) {
+  const kw = cleanKeyword(maker, model);
+  const enc = encodeURIComponent(kw);
+  const rakutenSearch = `https://rakuten.co.jp{enc}/`;
+  const rakuten = AFFILIATE.rakutenId
+    ? `https://rakuten.co.jp{AFFILIATE.rakutenId}/?pc=${encodeURIComponent(rakutenSearch)}`
+    : rakutenSearch;
+  const amazon = AFFILIATE.amazonTag
+    ? `https://amazon.co.jp{enc}&tag=${AFFILIATE.amazonTag}`
+    : `https://amazon.co.jp{enc}`;
+  const yahooSearch = `https://yahoo.co.jp{enc}`;
+  const yahoo = AFFILIATE.yahooSid && AFFILIATE.yahooPid
+    ? `https://valuecommerce.com{AFFILIATE.yahooSid}&pid=${AFFILIATE.yahooPid}&vc_url=${encodeURIComponent(yahooSearch)}`
+    : yahooSearch;
+  return { rakuten, amazon, yahoo };
 }
 
 export default function DiagnosisResultView({
@@ -41,6 +72,7 @@ export default function DiagnosisResultView({
     const benefits = Array.isArray(rec?.user_view?.key_benefits) ? rec.user_view.key_benefits : [];
     const parts = Array.isArray(rec?.pro_view?.required_optional_parts) ? rec.pro_view.required_optional_parts : [];
     const warnings = Array.isArray(rec?.pro_view?.installation_warnings) ? rec.pro_view.installation_warnings : [];
+    const shops = shopUrls(rec?.maker, rec?.model_number);
 
     return (
       <div key={`${isEq ? 'eq' : 'rec'}-${idx}`} className={`p-5 rounded-xl border shadow-sm space-y-4 ${isEq ? 'bg-indigo-50/20 border-indigo-200' : 'bg-white'}`}>
@@ -138,6 +170,25 @@ export default function DiagnosisResultView({
             </div>
           </div>
         )}
+
+        {rec?.model_number && (
+          <div className="pt-3 border-t space-y-1.5">
+            <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+              <ShoppingCart className="w-3.5 h-3.5" />本体価格・在庫を通販サイトで調べる
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              <a href={shops.rakuten} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-rose-600 text-white hover:bg-rose-700">
+                楽天市場
+              </a>
+              <a href={shops.amazon} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-amber-500 text-slate-950 hover:bg-amber-600">
+                Amazon
+              </a>
+              <a href={shops.yahoo} target="_blank" rel="noopener noreferrer nofollow" className="py-2 px-2 rounded-lg text-center text-xs font-bold bg-red-600 text-white hover:bg-red-700">
+                Yahoo!
+              </a>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -226,7 +277,19 @@ export default function DiagnosisResultView({
           {eqs.map((eq, idx) => renderCard(eq, idx, true))}
         </section>
       )}
+
+      {mode === 'user' && AFFILIATE.estimateUrl && (
+        <section className="bg-emerald-50/70 p-5 rounded-xl border border-emerald-200 space-y-2.5">
+          <div className="flex items-center gap-2 text-emerald-900">
+            <PhoneCall className="w-5 h-5 text-emerald-600 shrink-0" />
+            <h3 className="font-bold text-sm">交換工事もまとめてプロに依頼したい方へ</h3>
+          </div>
+          <p className="text-xs text-slate-700 leading-relaxed">上記の診断結果（推奨型番）をもとに、お近くの専門業者へ工事費込みの無料見積もりを依頼できます。</p>
+          <a href={AFFILIATE.estimateUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-1.5 w-full py-3 rounded-lg text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
+            交換工事の無料見積もりを申し込む<ExternalLink className="w-4 h-4" />
+          </a>
+        </section>
+      )}
     </div>
   );
 }
-
