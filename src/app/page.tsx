@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Wrench, Home, X, Smartphone } from 'lucide-react';
 import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
+import { CATEGORY_SEO_LIST } from '@/data/categories';
 import DiagnosisResultView from '@/components/DiagnosisResultView';
 
 const MAX_IMAGES = 5;
@@ -26,6 +27,7 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '照明器具', label: '照明器具', guide: '器具全体の形・天井との取付部（品番が見えない場合は形・寸法・部屋の広さをメモへ）' },
   { id: '厨房フード', label: '厨房フード', guide: 'フード全体・グリスフィルター・排気ダクトや壁付け換気扇の接続部' },
 ];
+
 const GUIDES: { title: string; body: string }[] = [
   {
     title: '1. 換気扇交換の失敗を防ぐ「必要風量（m³/h）」とダクト径の確認ポイント',
@@ -292,6 +294,7 @@ export default function HomePage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
+
   const h = React.createElement;
   const isUser = mode === 'user';
   const guide = CATEGORIES.find((c) => c.id === category)?.guide;
@@ -356,10 +359,11 @@ export default function HomePage() {
   const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
   const guideCards = GUIDES.map((g, i) => h('article', { key: i, className: 'bg-white p-4 rounded-xl border space-y-1.5' }, h('h3', { className: 'font-bold text-sm text-slate-800' }, g.title), h('p', { className: 'text-xs text-slate-600 leading-relaxed' }, g.body)));
   const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全9回）'), h('div', { className: 'space-y-3' }, guideCards));
+  const categoryLinks = CATEGORY_SEO_LIST.map((item) => h('a', { key: item.slug, href: '/category/' + item.slug, className: 'px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-blue-500 hover:text-blue-600' }, item.name + 'のAI診断・交換ガイド'));
+  const categoryLinkSec = h('section', { className: 'space-y-2.5 pt-2' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '品目別の詳しい診断・交換ポイント（全13品目）'), h('div', { className: 'flex flex-wrap gap-2' }, categoryLinks));
   const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
   const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
   const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((line, i) => h('p', { key: i }, line))))) : null;
   const installGuideModal = installModal ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setInstallModal(false) }, h('div', { className: 'bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, 'スマホのホーム画面に追加する方法'), h('button', { type: 'button', onClick: () => setInstallModal(false), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-3 text-xs text-slate-700 leading-relaxed' }, h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ iPhone（Safari）の場合'), h('p', null, '1. 画面下の共有ボタン（四角から上矢印が出ているマーク）をタップ'), h('p', null, '2. メニューを下にスクロールして「ホーム画面に追加」をタップ'), h('p', null, '3. 右上の「追加」を押すとホーム画面に設備博士のアイコンが並びます')), h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ Android（Chrome）の場合'), h('p', null, '1. 画面右上の「⋮（メニュー）」をタップ'), h('p', null, '2. 「ホーム画面に追加」または「アプリをインストール」をタップ'))))) : null;
-  return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, installBanner, step1, step2, resNode, guideSec), footer, modal, installGuideModal);
+  return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, installBanner, step1, step2, resNode, guideSec, categoryLinkSec), footer, modal, installGuideModal);
 }
-
