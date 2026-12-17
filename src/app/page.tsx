@@ -24,6 +24,7 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: 'ポンプ', label: 'ポンプ', guide: '銘板（型番・電源/Hz）・配管まわり・設置全体' },
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
   { id: '照明器具', label: '照明器具', guide: '器具全体の形・天井との取付部（品番が見えない場合は形・寸法・部屋の広さをメモへ）' },
+  { id: '厨房フード', label: '厨房フード', guide: 'フード全体・グリスフィルター・排気ダクトや壁付け換気扇の接続部' },
 ];
 const GUIDES: { title: string; body: string }[] = [
   {
@@ -58,6 +59,10 @@ const GUIDES: { title: string; body: string }[] = [
     title: '8. エアコン・エコキュート・井戸ポンプの買い替え事前チェック',
     body: 'エアコンは電源電圧（100V/200V）とコンセント形状・配管穴径、エコキュートはタンク容量（370L/460L）と搬入経路・寒冷地仕様、ポンプは浅井戸・深井戸の別と電源周波数（50Hz/60Hz）・吸込口径の確認が必須です。',
   },
+  {
+    title: '9. 業務用厨房フードの換気風量計算とシロッコファン・有圧扇の選定基準',
+    body: '飲食店などの厨房フードは、フード開口面積（W×D）、コンロからフードまでの離隔距離H、熱源（ガス・電気）や機器種別（フライヤー・中華レンジ等）に応じた面風速から必要風量（m³/h）を算出します。さらに接続ダクトの長さや曲がり数による静圧損失（Pa）を考慮し、高静圧ダクトにはシロッコファン、壁直付排気には有圧換気扇を選定します。',
+  },
 ];
 const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }> = {
   terms: {
@@ -77,6 +82,35 @@ const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }
     ],
   },
 };
+
+type HoodForm = {
+  hoodW: string; hoodD: string; distH: string; mount: string;
+  heat: string; burner: string; stoveW: string; stoveD: string;
+  ductLen: string; ductBends: string; power: string;
+};
+
+const INIT_HOOD: HoodForm = {
+  hoodW: '', hoodD: '', distH: '850', mount: '壁付型',
+  heat: 'ガス', burner: '3口コンロ', stoveW: '', stoveD: '',
+  ductLen: '', ductBends: '2', power: 'わからない',
+};
+
+function renderHoodDiagram(h: typeof React.createElement) {
+  return h('svg', { viewBox: '0 0 340 165', className: 'w-full max-w-sm mx-auto bg-white rounded-lg border border-amber-200 p-2' },
+    h('line', { x1: 15, y1: 14, x2: 325, y2: 14, stroke: '#94a3b8', strokeWidth: 2 }),
+    h('rect', { x: 135, y: 14, width: 42, height: 22, fill: '#cbd5e1', stroke: '#475569', strokeWidth: 1.5 }),
+    h('text', { x: 156, y: 28, fontSize: 9, textAnchor: 'middle', fill: '#1e293b', fontWeight: 'bold' }, 'ダクト'),
+    h('polygon', { points: '85,36 227,36 245,66 67,66', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 }),
+    h('text', { x: 156, y: 55, fontSize: 10, textAnchor: 'middle', fill: '#0f172a', fontWeight: 'bold' }, '厨房フード'),
+    h('line', { x1: 67, y1: 74, x2: 245, y2: 74, stroke: '#2563eb', strokeWidth: 1.5 }),
+    h('text', { x: 156, y: 84, fontSize: 9.5, textAnchor: 'middle', fill: '#1d4ed8', fontWeight: 'bold' }, 'フード幅 W × 奥行 D (mm)'),
+    h('line', { x1: 256, y1: 66, x2: 256, y2: 118, stroke: '#dc2626', strokeWidth: 1.5, strokeDasharray: '3,2' }),
+    h('text', { x: 262, y: 95, fontSize: 9.5, fill: '#b91c1c', fontWeight: 'bold' }, '距離 H (mm)'),
+    h('rect', { x: 82, y: 118, width: 148, height: 32, rx: 3, fill: '#fed7aa', stroke: '#9a3412', strokeWidth: 1.5 }),
+    h('text', { x: 156, y: 136, fontSize: 9.5, textAnchor: 'middle', fill: '#7c2d12', fontWeight: 'bold' }, 'コンロ・フライヤー'),
+    h('text', { x: 156, y: 159, fontSize: 9, textAnchor: 'middle', fill: '#475569' }, 'コンロ台 幅 × 奥行 (mm)')
+  );
+}
 
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
@@ -114,6 +148,7 @@ export default function HomePage() {
   const [mode, setMode] = useState<'user' | 'pro'>('user');
   const [category, setCategory] = useState<CategoryType>('換気扇');
   const [note, setNote] = useState('');
+  const [hood, setHood] = useState<HoodForm>(INIT_HOOD);
   const [images, setImages] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -155,6 +190,7 @@ export default function HomePage() {
     setImages([]);
     setPreviews([]);
     setNote('');
+    setHood(INIT_HOOD);
     setResult(null);
     setAnswers({});
     setError(null);
@@ -198,7 +234,24 @@ export default function HomePage() {
     try {
       const fd = new FormData();
       fd.append('category', category);
-      fd.append('note', note);
+      let fullNote = note;
+      if (category === '厨房フード') {
+        const hSpec = [
+          hood.hoodW ? 'フード幅W:' + hood.hoodW + 'mm' : '',
+          hood.hoodD ? 'フード奥行D:' + hood.hoodD + 'mm' : '',
+          hood.distH ? '距離H:' + hood.distH + 'mm' : '',
+          '設置:' + hood.mount,
+          '熱源:' + hood.heat,
+          '機器:' + hood.burner,
+          hood.stoveW ? 'コンロ台幅:' + hood.stoveW + 'mm' : '',
+          hood.stoveD ? 'コンロ台奥行:' + hood.stoveD + 'mm' : '',
+          hood.ductLen ? 'ダクト長さ:' + hood.ductLen + 'm' : '',
+          hood.ductBends ? '曲がり数:' + hood.ductBends + '個' : '',
+          '電源:' + hood.power,
+        ].filter(Boolean).join(' / ');
+        fullNote = [hSpec, note].filter(Boolean).join('\n');
+      }
+      fd.append('note', fullNote);
       if (withAns && result?.missing_info_questions?.length) {
         const lines = result.missing_info_questions
           .map((q, i) => (answers[i] ? '- ' + (mode === 'pro' ? q.question_for_pro : q.question_for_user) + ': ' + answers[i] : ''))
@@ -248,6 +301,45 @@ export default function HomePage() {
   const userCls = isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600';
   const proCls = !isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600';
   const dropCls = 'flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50';
+
+  const setH = (k: keyof HoodForm, v: string) => setHood((p) => ({ ...p, [k]: v }));
+  const inp = (label: string, k: keyof HoodForm, placeholder: string) =>
+    h('div', null,
+      h('label', { className: 'block text-[11px] font-bold text-slate-600 mb-1' }, label),
+      h('input', { type: 'text', inputMode: 'decimal', value: hood[k], onChange: (e: any) => setH(k, e.target.value), placeholder, className: 'w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs' })
+    );
+  const sel = (label: string, k: keyof HoodForm, opts: string[]) =>
+    h('div', null,
+      h('label', { className: 'block text-[11px] font-bold text-slate-600 mb-1' }, label),
+      h('select', { value: hood[k], onChange: (e: any) => setH(k, e.target.value), className: 'w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs' },
+        opts.map((o) => h('option', { key: o, value: o }, o))
+      )
+    );
+
+  const hoodBox = category === '厨房フード' ? h('div', { className: 'bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-3' },
+    h('p', { className: 'text-xs font-bold text-amber-950' }, '厨房フード採寸・機器条件（風量＆ダクト静圧を自動計算）'),
+    renderHoodDiagram(h),
+    h('div', { className: 'grid grid-cols-3 gap-2' },
+      inp('フード幅 W (mm)', 'hoodW', '例: 1200'),
+      inp('フード奥行 D (mm)', 'hoodD', '例: 750'),
+      inp('距離 H (mm)', 'distH', '例: 850')
+    ),
+    h('div', { className: 'grid grid-cols-3 gap-2' },
+      sel('設置タイプ', 'mount', ['壁付型', 'アイランド型']),
+      sel('熱源', 'heat', ['ガス', '電気']),
+      sel('機器・口数', 'burner', ['2口コンロ', '3口コンロ', 'フライヤー・焼物器', '中華レンジ'])
+    ),
+    h('div', { className: 'grid grid-cols-2 gap-2' },
+      inp('コンロ台 幅 (mm)', 'stoveW', '例: 900'),
+      inp('コンロ台 奥行 (mm)', 'stoveD', '例: 600')
+    ),
+    h('div', { className: 'grid grid-cols-3 gap-2' },
+      inp('ダクト長さ (m)', 'ductLen', '例: 5'),
+      inp('曲がり数 (個)', 'ductBends', '例: 2'),
+      sel('電源', 'power', ['わからない', '単相100V', '三相200V'])
+    )
+  ) : null;
+
   const header = h('header', { className: 'sticky top-0 z-10 bg-white border-b px-4 py-3 shadow-sm' }, h('div', { className: 'max-w-3xl mx-auto flex items-center justify-between' }, h('div', { className: 'flex items-center gap-2' }, h('img', { src: '/hakase.jpg', alt: '設備博士', className: 'w-9 h-9 rounded-full object-cover border' }), h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')), h('div', { className: 'flex bg-slate-100 p-1 rounded-lg border' }, h('button', { type: 'button', onClick: () => setMode('user'), className: userCls }, h(Home, { className: 'w-3.5 h-3.5' }), '一般モード'), h('button', { type: 'button', onClick: () => setMode('pro'), className: proCls }, h(Wrench, { className: 'w-3.5 h-3.5' }), 'プロ(業者)'))));
   const installBanner = !isStandalone ? h('div', { className: 'bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3' }, h('div', { className: 'flex items-center gap-2.5 text-xs text-blue-950' }, h(Smartphone, { className: 'w-5 h-5 text-blue-600 shrink-0' }), h('div', null, h('p', { className: 'font-bold' }, 'スマホのホーム画面に追加（無料・アプリ化）'), h('p', { className: 'text-blue-800 mt-0.5' }, '現場やご自宅から1タップで素早く起動できます'))), h('button', { type: 'button', onClick: handleInstallClick, className: 'shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700' }, '追加方法')) : null;
   const catBtns = CATEGORIES.map((c) => h('button', { key: c.id, type: 'button', onClick: () => selectCategory(c.id), className: category === c.id ? (isUser ? 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border-2 border-blue-600 bg-blue-50 text-blue-700 leading-tight' : 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border-2 border-amber-600 bg-amber-50 text-amber-700 leading-tight') : 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border border-slate-200 bg-white text-slate-700 leading-tight' }, c.label));
@@ -260,15 +352,14 @@ export default function HomePage() {
   const hintEl = activeHint ? h('p', { className: 'text-xs text-slate-600' }, activeHint) : null;
   const errEl = error ? h('p', { className: 'text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2' }, error) : null;
   const submitBtn = h('button', { type: 'button', onClick: () => run(false), disabled: loading, className: btnCls }, loading ? '診断中...' : 'この写真で診断する');
-  const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
+  const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, hoodBox, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
   const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
   const guideCards = GUIDES.map((g, i) => h('article', { key: i, className: 'bg-white p-4 rounded-xl border space-y-1.5' }, h('h3', { className: 'font-bold text-sm text-slate-800' }, g.title), h('p', { className: 'text-xs text-slate-600 leading-relaxed' }, g.body)));
-  const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全8回）'), h('div', { className: 'space-y-3' }, guideCards));
+  const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全9回）'), h('div', { className: 'space-y-3' }, guideCards));
   const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
   const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
   const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((line, i) => h('p', { key: i }, line))))) : null;
   const installGuideModal = installModal ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setInstallModal(false) }, h('div', { className: 'bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, 'スマホのホーム画面に追加する方法'), h('button', { type: 'button', onClick: () => setInstallModal(false), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-3 text-xs text-slate-700 leading-relaxed' }, h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ iPhone（Safari）の場合'), h('p', null, '1. 画面下の共有ボタン（四角から上矢印が出ているマーク）をタップ'), h('p', null, '2. メニューを下にスクロールして「ホーム画面に追加」をタップ'), h('p', null, '3. 右上の「追加」を押すとホーム画面に設備博士のアイコンが並びます')), h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ Android（Chrome）の場合'), h('p', null, '1. 画面右上の「⋮（メニュー）」をタップ'), h('p', null, '2. 「ホーム画面に追加」または「アプリをインストール」をタップ'))))) : null;
   return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, installBanner, step1, step2, resNode, guideSec), footer, modal, installGuideModal);
 }
-
 
