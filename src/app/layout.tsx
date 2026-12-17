@@ -42,6 +42,47 @@ export const metadata: Metadata = {
   },
 };
 
+const jsonLd = {
+  '@context': ['https', '://', 'schema', '.', 'org'].join(''),
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: '設備博士',
+      url: SITE_URL,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'All',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'JPY',
+      },
+      description:
+        '換気扇・レンジフード・エアコン・食洗機・ガスコンロ・IH・トイレ・水栓・給湯器・エコキュート・照明器具・厨房フードの銘板写真から後継機種・他社同等品をAIが自動診断する無料Webアプリ。',
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: '銘板シールが消えていたり型番が見えなくても診断できますか？',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'はい、可能です。設置状況の全体写真や、開口寸法・ダクト径・部屋の広さ・調理機器などの条件を入力することで、必要風量や照度、静圧損失を自動計算して適合機種を選定します。',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: '業務用厨房フードの風量やダクト静圧計算にも対応していますか？',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'はい、対応しています。フード開口寸法、コンロからの距離、熱源、ダクト長さや曲がり数を入力することで、面風速法による必要風量とダクト径別の静圧損失を自動計算し、適合するシロッコファンや有圧換気扇を選定します。',
+          },
+        },
+      ],
+    },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: {
@@ -49,6 +90,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ja">
+      <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      </head>
       <body style={{ margin: 0, padding: 0 }}>{children}</body>
     </html>
   );
