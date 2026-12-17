@@ -11,6 +11,7 @@ export type CategoryType =
   | 'ポンプ'
   | 'エコキュート'
   | '照明器具'
+  | '厨房フード'
   | 'その他';
 
 export interface MissingInfoQuestion {
