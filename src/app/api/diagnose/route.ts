@@ -53,7 +53,7 @@ function buildLightCalcNote(category: string, text: string): string {
   const area = parseAreaSqm(text);
   const rule = LIGHT_RULES.find((r) => r.pattern.test(text));
   if (!area && !rule) {
-    return '照度計算: 部屋の広さ・用途未入力。既存品番が見えない場合でも、器具形状（ダウンライト/逆富士/トラフ/シーリング等）・埋込穴径または器具長さ・部屋の広さと用途を優先して選定し、不明点は missing_info_questions で確認すること。';
+    return '照度計算: 部屋の広さ・用途未入力。既存品番が見えない場合でも、器具形状・埋込穴径または器具長さ・部屋の広さと用途を優先して選定し、不明点は missing_info_questions で確認すること。';
   }
   if (area && rule) {
     const reqLm = Math.ceil(area * rule.lmPerSqm);
@@ -65,8 +65,69 @@ function buildLightCalcNote(category: string, text: string): string {
   }
   return `照度用途確認済み(${rule!.label}): ${rule!.classHint}。広さ未入力のため1灯あたりの既存ランプ相当光束（40形1灯=約2500〜3200lm、40形2灯=約5200lm、20形1灯=約800〜1600lm）も併記すること。`;
 }
+function buildKitchenHoodCalcNote(category: string, text: string): string {
+  if (category !== '厨房フード') return '';
+  const wM = text.match(/フード幅W[:：]?\s*(\d+)/);
+  const dM = text.match(/フード奥行D[:：]?\s*(\d+)/);
+  const hM = text.match(/距離H[:：]?\s*(\d+)/);
+  const cwM = text.match(/コンロ台幅[:：]?\s*(\d+)/);
+  const cdM = text.match(/コンロ台奥行[:：]?\s*(\d+)/);
+  const lenM = text.match(/ダクト長さ[:：]?\s*(\d+(?:\.\d+)?)/);
+  const bendM = text.match(/曲がり数[:：]?\s*(\d+)/);
+
+  const W = wM ? Number(wM[1]) : 0;
+  const D = dM ? Number(dM[1]) : 0;
+  const H = hM ? Number(hM[1]) : 850;
+  const cW = cwM ? Number(cwM[1]) : 0;
+  const cD = cdM ? Number(cdM[1]) : 0;
+  const ductLen = lenM ? Number(lenM[1]) : 0;
+  const bends = bendM ? Number(bendM[1]) : 0;
+
+  if (!W || !D) {
+    return '厨房フード計算: フード間口W・奥行Dが未入力。写真から寸法が読み取れない場合は missing_info_questions でフード幅W・奥行D・距離H・熱源（ガス/電気）・口数・コンロ台サイズ・ダクト長さ/曲がり数を確認すること。';
+  }
+
+  const isGas = /ガス/.test(text);
+  const isFryer = /フライヤー|焼物|中華/.test(text);
+  const is3Burner = /3口/.test(text);
+  const isIsland = /アイランド/.test(text);
+
+  let faceVel = isGas ? 0.35 : 0.25;
+  if (isFryer) faceVel += 0.1;
+  if (is3Burner) faceVel += 0.03;
+
+  const openArea = (W / 1000) * (D / 1000);
+  const stoveArea = cW && cD ? (cW / 1000) * (cD / 1000) : 0;
+  const hFactor = H > 800 ? 1 + ((H - 800) / 100) * 0.06 : 1.0;
+  const islandFactor = isIsland ? 1.2 : 1.0;
+  const stoveFactor = stoveArea > openArea * 0.85 ? 1.1 : 1.0;
+
+  const baseQ = openArea * faceVel * 3600 * hFactor * islandFactor * stoveFactor;
+  const recQ = Math.ceil((baseQ * 1.15) / 50) * 50;
+
+  const ductLines = [150, 200, 250, 300].map((dia) => {
+    const areaDuct = Math.PI * Math.pow(dia / 2000, 2);
+    const vel = recQ / 3600 / areaDuct;
+    const dynP = 0.6 * vel * vel;
+    const straightLoss = ductLen > 0 ? (0.025 * (ductLen / (dia / 1000))) * dynP : 0;
+    const bendLoss = bends * 0.35 * dynP;
+    const hoodFilterLoss = 55;
+    const totalPa = Math.round(straightLoss + bendLoss + hoodFilterLoss);
+    const judge = vel > 10 ? '風速過大・騒音注意' : vel < 3 ? '径過大' : '適正流速';
+    return `φ${dia}mm(ダクト内風速${vel.toFixed(1)}m/s:${judge})→必要静圧約${totalPa}Pa`;
+  });
+
+  return [
+    `厨房フード自動計算結果: フード開口${W}×${D}mm(${openArea.toFixed(2)}㎡), 距離H=${H}mm` + (cW && cD ? `, コンロ台${cW}×${cD}mm` : ''),
+    `設定条件: ${isGas ? 'ガス熱源(燃焼排気加算)' : '電気熱源'} / 面風速${faceVel.toFixed(2)}m/s × 補正係数(距離${hFactor.toFixed(2)}×設置${islandFactor.toFixed(2)})`,
+    `算出必要風量: 約${Math.round(baseQ)}m³/h → 安全率1.15倍の推奨風量: ${recQ}m³/h 以上`,
+    `接続ダクト径別の圧力損失目安(ダクト長さ${ductLen}m・曲がり${bends}個＋グリスフィルター抵抗含む): ${ductLines.join(' ／ ')}`,
+    '選定指針: 推奨風量と選定機種の接続ダクト径に対応する必要静圧(Pa)を P-Q曲線上で満たすシロッコファン（ダクト排気・静圧が高い場合）または有圧換気扇（壁直付・静圧が低い場合）を選定し、根拠を明記すること。',
+  ].join('\n');
+}
+
 const SYSTEM_PROMPT = [
-  'あなたは住宅設備および業務用設備（換気扇・レンジフード・エアコン・食洗機・ビルトインガスコンロ・ビルトインIHクッキングヒーター・トイレ・水栓・給湯器・ポンプ・エコキュート・照明器具）の専門家「設備博士」です。',
+  'あなたは住宅設備および業務用設備（換気扇・レンジフード・エアコン・食洗機・ビルトインガスコンロ・ビルトインIHクッキングヒーター・トイレ・水栓・給湯器・ポンプ・エコキュート・照明器具・厨房フード）の専門家「設備博士」です。',
   '写真と補足から既存機器を特定し、一般消費者向け解説と施工業者（プロ）向け技術情報をJSONで出力してください。',
   '',
   '# 品目別チェック要点',
@@ -83,16 +144,16 @@ const SYSTEM_PROMPT = [
   '10. ポンプ: 種別(浅井戸/深井戸/受水槽/加圧/循環/水中)・制御(圧力SW/インバータ/フロート)・出力(W/kW)・電源(100V/200V/三相)・50/60Hz・口径(20A-50A)・全揚程・深井戸ジェット。',
   '11. エコキュート: 容量(370/460L)・角型/薄型・フルオート/オート/給湯専用・標準/高圧・一般/寒冷/耐塩害・タンクとヒートポンプ両方・搬入経路・脚部カバー/リモコン・200V配線。',
   '12. 照明器具（蛍光灯→LED交換）: 品番シールが見えないケースが多いため、写真と補足から①器具形状（ダウンライト丸型・角型／ベースライト逆富士・トラフ・埋込下面開放／シーリングライト／流し元灯／浴室・防湿灯）、②寸法（ダウンライト埋込穴径 φ100/φ125/φ150mm、直管ベースの全長 40形約1250mm・20形約630mm と幅 150/230mm）、③ランプ種別・本数（40形1灯/2灯、FCL丸形、FDL/FHTコンパクト形等）、④光源色（昼白色5000K/昼光色6500K/温白色3500K/電球色2700K）、⑤部屋の広さと用途からの推奨光束（lm）で機種選定を行うこと。選定メーカーはパナソニック（iDシリーズ・XADシリーズ等）、オーデリック、東芝ライテック（TENQOOシリーズ等）の大手3社を中心に選定すること。なお既存蛍光灯からのLEDランプ単体交換（バイパス工事なし）は発火・発煙リスクがあるため禁止とし、原則「LED器具ごと一式交換（直結電気工事は電気工事士資格が必要／シーリングは引掛シーリング対応確認）」を案内すること。器具形状や埋込穴径・長さが未確定の場合は無理に型番を出さず、両配列を空にして missing_info_questions で確認すること。',
+  '13. 厨房フード（業務用換気）: 厨房フード自動計算結果（推奨風量 m³/h および接続ダクト径別の必要静圧 Pa）を基準に、①ダクト排気・静圧が高い現場ではシロッコファン・キャビネットファン（三菱電機 BFSシリーズ、パナソニック FY-NCFシリーズ等）、②壁直付排気・低静圧の現場では業務用有圧換気扇（三菱電機 EWF/EFGシリーズ、パナソニック FY-Gシリーズ等）を選定すること。選定した換気扇の接続ダクト径（φ150/φ200/φ250/φ300等）に対応する圧力損失と推奨風量を満たす根拠、および別売部材（グリスフィルター・防火ダンパーFD・ステンレス製ウェザーカバー・防鳥網・シャッター・電源100V/三相200V確認）を pro_view に必ず記載すること。',
   '',
   '# 同一メーカー後継機種 と 他社メーカー同等品 の出力ルール（必須）',
-  '- 仕様が判別できる場合、`recommendations`（同一メーカー後継機種：1〜2機種）と `cross_maker_equivalents`（他社主要メーカーの同等品：1〜2機種）を**必ず両方**出力すること。照明器具で既存メーカー不明の場合は、最も標準的な大手メーカー（パナソニック等）を `recommendations`、他社大手（オーデリック・東芝等）を `cross_maker_equivalents` に入れること。',
-  '- 他社同等品は開口寸法・埋込穴径・器具長さ・ダクト径・取付穴・ピッチ・排水芯・配管口径・ガス種・天板幅・電源容量・号数・能力が一致する機種を選び、他社切替時の変換部材・リニューアルプレート・リモコン全交換・配管カバー/PS金枠/フィラー変更・施工注意点を `pro_view` に必ず明記すること。',
+  '- 仕様が判別できる場合、`recommendations`（同一メーカー後継機種：1〜2機種）と `cross_maker_equivalents`（他社主要メーカーの同等品：1〜2機種）を**必ず両方**出力すること。既存メーカー不明の場合は、最も標準的な大手メーカーを `recommendations`、他社大手を `cross_maker_equivalents` に入れること。',
+  '- 他社同等品は開口寸法・埋込穴径・器具長さ・ダクト径・風量・静圧・取付穴・ピッチ・排水芯・配管口径・ガス種・天板幅・電源容量・号数・能力が一致する機種を選び、他社切替時の変換部材・リニューアルプレート・リモコン全交換・配管カバー/PS金枠/フィラー変更・施工注意点を `pro_view` に必ず明記すること。',
   '- 不明条件は推測せず missing_info_questions へ。型番不鮮明時は "特定不可" かつ confidence_score <= 0.4。枝番不確実時はシリーズ名＋「（要メーカー適合表確認）」（食洗機除く）。価格は目安幅を持たせ、改行は \\n とし有効なJSONのみ出力すること。',
   '',
   '# JSONスキーマ',
-  '{"status":"identified | need_more_info | unidentifiable","category":"換気扇 | レンジフード | エアコン | 食洗機 | ビルトインガスコンロ | ビルトインIHクッキングヒーター | トイレ | 水栓・蛇口 | 給湯器 | ポンプ | エコキュート | 照明器具 | その他","existing_device":{"maker":"メーカー名","model_number":"型番","estimated_year":"推定製造年","detected_specs":{"項目":"値"},"confidence_score":0.9},"missing_info_questions":[{"target_audience":"both","question_for_user":"一般向け質問","question_for_pro":"業者向け確認","choices":["選択肢1","わからない"]}],"recommendations":[{"tier":"標準後継（無加工推奨）","maker":"同一メーカー","model_number":"型番","product_name":"商品名","user_view":{"doctor_comment":"解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"互換・施工要点","required_optional_parts":[{"part_name":"別売部材","condition":"条件"}],"installation_warnings":["注意点"],"reference_list_price_jpy":"定価目安"}}],"cross_maker_equivalents":[{"tier":"他社同等品（代替候補）","maker":"他社メーカー","model_number":"他社型番","product_name":"商品名","comparison_point":"仕様一致点・選定理由","user_view":{"doctor_comment":"他社変更時の解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"他社切替時の互換・施工条件","required_optional_parts":[{"part_name":"別売・変換部材","condition":"条件"}],"installation_warnings":["他社切替時の注意点"],"reference_list_price_jpy":"定価目安"}}]}',
+  '{"status":"identified | need_more_info | unidentifiable","category":"換気扇 | レンジフード | エアコン | 食洗機 | ビルトインガスコンロ | ビルトインIHクッキングヒーター | トイレ | 水栓・蛇口 | 給湯器 | ポンプ | エコキュート | 照明器具 | 厨房フード | その他","existing_device":{"maker":"メーカー名","model_number":"型番","estimated_year":"推定製造年","detected_specs":{"項目":"値"},"confidence_score":0.9},"missing_info_questions":[{"target_audience":"both","question_for_user":"一般向け質問","question_for_pro":"業者向け確認","choices":["選択肢1","わからない"]}],"recommendations":[{"tier":"標準後継（無加工推奨）","maker":"同一メーカー","model_number":"型番","product_name":"商品名","user_view":{"doctor_comment":"解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"互換・施工要点","required_optional_parts":[{"part_name":"別売部材","condition":"条件"}],"installation_warnings":["注意点"],"reference_list_price_jpy":"定価目安"}}],"cross_maker_equivalents":[{"tier":"他社同等品（代替候補）","maker":"他社メーカー","model_number":"他社型番","product_name":"商品名","comparison_point":"仕様一致点・選定理由","user_view":{"doctor_comment":"他社変更時の解説","key_benefits":["利点1"],"estimated_total_price_jpy":"工事費込目安","advice_for_ordering":"発注助言"},"pro_view":{"compatibility_note":"他社切替時の互換・施工条件","required_optional_parts":[{"part_name":"別売・変換部材","condition":"条件"}],"installation_warnings":["他社切替時の注意点"],"reference_list_price_jpy":"定価目安"}}]}',
 ].join('\n');
-
 function parseModelJson(raw: string) {
   const clean = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '');
   const s = clean.indexOf('{');
@@ -215,6 +276,7 @@ export async function POST(req: NextRequest) {
       answers ? `追加確認への回答:\n${answers}` : '',
       buildVentCalcNote(category, combinedText),
       buildLightCalcNote(category, combinedText),
+      buildKitchenHoodCalcNote(category, combinedText),
       '添付写真から既存機器を特定し、同一メーカーの後継機種（recommendations）と他社メーカーの同等品（cross_maker_equivalents）の両方、および必要部材を判定してください。',
     ].filter(Boolean).join('\n');
     const ai = new GoogleGenAI({ apiKey });
@@ -235,3 +297,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '診断処理中にエラーが発生しました' }, { status: 500 });
   }
 }
+
