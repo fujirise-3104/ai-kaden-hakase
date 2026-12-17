@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Wrench, Home, X } from 'lucide-react';
+import { Camera, Wrench, Home, X, Smartphone } from 'lucide-react';
 import { CategoryType, DiagnosisResult } from '@/types/diagnosis';
 import DiagnosisResultView from '@/components/DiagnosisResultView';
 
@@ -122,9 +122,31 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [installModal, setInstallModal] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
   const previewsRef = useRef<string[]>([]);
   useEffect(() => { previewsRef.current = previews; }, [previews]);
   useEffect(() => () => { previewsRef.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone) {
+      setIsStandalone(true);
+    }
+    const onPrompt = (e: any) => { e.preventDefault(); setInstallPrompt(e); };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') setInstallPrompt(null);
+      return;
+    }
+    setInstallModal(true);
+  };
 
   const selectCategory = (next: CategoryType) => {
     if (next === category || loading) return;
@@ -227,6 +249,7 @@ export default function HomePage() {
   const proCls = !isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600';
   const dropCls = 'flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:bg-slate-50';
   const header = h('header', { className: 'sticky top-0 z-10 bg-white border-b px-4 py-3 shadow-sm' }, h('div', { className: 'max-w-3xl mx-auto flex items-center justify-between' }, h('div', { className: 'flex items-center gap-2' }, h('img', { src: '/hakase.jpg', alt: '設備博士', className: 'w-9 h-9 rounded-full object-cover border' }), h('h1', { className: 'font-bold text-lg text-slate-900' }, '設備博士')), h('div', { className: 'flex bg-slate-100 p-1 rounded-lg border' }, h('button', { type: 'button', onClick: () => setMode('user'), className: userCls }, h(Home, { className: 'w-3.5 h-3.5' }), '一般モード'), h('button', { type: 'button', onClick: () => setMode('pro'), className: proCls }, h(Wrench, { className: 'w-3.5 h-3.5' }), 'プロ(業者)'))));
+  const installBanner = !isStandalone ? h('div', { className: 'bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3' }, h('div', { className: 'flex items-center gap-2.5 text-xs text-blue-950' }, h(Smartphone, { className: 'w-5 h-5 text-blue-600 shrink-0' }), h('div', null, h('p', { className: 'font-bold' }, 'スマホのホーム画面に追加（無料・アプリ化）'), h('p', { className: 'text-blue-800 mt-0.5' }, '現場やご自宅から1タップで素早く起動できます'))), h('button', { type: 'button', onClick: handleInstallClick, className: 'shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700' }, '追加方法')) : null;
   const catBtns = CATEGORIES.map((c) => h('button', { key: c.id, type: 'button', onClick: () => selectCategory(c.id), className: category === c.id ? (isUser ? 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border-2 border-blue-600 bg-blue-50 text-blue-700 leading-tight' : 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border-2 border-amber-600 bg-amber-50 text-amber-700 leading-tight') : 'py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold border border-slate-200 bg-white text-slate-700 leading-tight' }, c.label));
   const step1 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm' }, h('h2', { className: 'text-sm font-bold text-slate-500 mb-3' }, 'STEP 1. 交換する機器を選択'), h('div', { className: 'grid grid-cols-3 gap-2' }, catBtns));
   const thumbs = previews.length ? h('div', { className: 'grid grid-cols-3 sm:grid-cols-5 gap-2' }, previews.map((src, i) => h('div', { key: src, className: 'relative aspect-square rounded-lg overflow-hidden border' }, h('img', { src, alt: '写真' + (i + 1), className: 'w-full h-full object-cover' }), h('button', { type: 'button', onClick: () => removeImage(i), className: 'absolute top-1 right-1 bg-black/60 text-white rounded-full p-1', 'aria-label': '写真を削除' }, h(X, { className: 'w-3.5 h-3.5' }))))) : null;
@@ -244,6 +267,8 @@ export default function HomePage() {
   const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
   const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
   const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((line, i) => h('p', { key: i }, line))))) : null;
-  return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode, guideSec), footer, modal);
+  const installGuideModal = installModal ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setInstallModal(false) }, h('div', { className: 'bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, 'スマホのホーム画面に追加する方法'), h('button', { type: 'button', onClick: () => setInstallModal(false), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-3 text-xs text-slate-700 leading-relaxed' }, h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ iPhone（Safari）の場合'), h('p', null, '1. 画面下の共有ボタン（四角から上矢印が出ているマーク）をタップ'), h('p', null, '2. メニューを下にスクロールして「ホーム画面に追加」をタップ'), h('p', null, '3. 右上の「追加」を押すとホーム画面に設備博士のアイコンが並びます')), h('div', { className: 'bg-slate-50 p-3 rounded-lg border space-y-1' }, h('p', { className: 'font-bold text-slate-900' }, '■ Android（Chrome）の場合'), h('p', null, '1. 画面右上の「⋮（メニュー）」をタップ'), h('p', null, '2. 「ホーム画面に追加」または「アプリをインストール」をタップ'))))) : null;
+  return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, installBanner, step1, step2, resNode, guideSec), footer, modal, installGuideModal);
 }
+
 
