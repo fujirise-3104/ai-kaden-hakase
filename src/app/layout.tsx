@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import React from 'react';
+import './globals.css';
 
 const SITE_URL = ['https', '://', 'setsubi-hakasepro', '.', 'jp'].join('');
 
