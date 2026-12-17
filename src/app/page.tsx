@@ -8,7 +8,8 @@ import DiagnosisResultView from '@/components/DiagnosisResultView';
 const MAX_IMAGES = 5;
 const MAX_SIDE = 1280;
 const MAX_BYTES = 1048576;
-const HINT = '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+const VENT_HINT = '例：トイレ 0.5坪 ／ 浴室 1坪 ／ 居室 8帖 ／ 厨房 15㎡ 天井高2.7m（広さと用途を入れると必要風量を自動計算します）';
+const LIGHT_HINT = '例：ダウンライト φ150mm ／ 逆富士 40形2灯 全長1250mm ／ リビング 12畳 昼白色（形・穴径や長さ・広さと用途を入れると推奨ルーメンを自動計算します）';
 
 const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '換気扇', label: '換気扇', guide: 'カバー内の銘板シールと天井全体' },
@@ -22,8 +23,8 @@ const CATEGORIES: { id: CategoryType; label: string; guide: string }[] = [
   { id: '給湯器', label: '給湯器', guide: '銘板・配管まわり・設置全体（PSは開ける）' },
   { id: 'ポンプ', label: 'ポンプ', guide: '銘板（型番・電源/Hz）・配管まわり・設置全体' },
   { id: 'エコキュート', label: 'エコキュート', guide: '貯湯タンクとヒートポンプ両方の銘板・設置全体' },
+  { id: '照明器具', label: '照明器具', guide: '器具全体の形・天井との取付部（品番が見えない場合は形・寸法・部屋の広さをメモへ）' },
 ];
-
 const GUIDES: { title: string; body: string }[] = [
   {
     title: '1. 換気扇交換の失敗を防ぐ「必要風量（m³/h）」とダクト径の確認ポイント',
@@ -49,13 +50,20 @@ const GUIDES: { title: string; body: string }[] = [
     title: '6. キッチン・洗面水栓とトイレ交換で必ず確認したい「取付穴径と止水栓」',
     body: 'ワンホール混合水栓の交換では、天板の取付穴径（現在の主流はφ35〜39mm、古い規格はφ24〜25mm等）によって変換アダプターが必要になる場合があります。また、トイレ便器の交換では「床排水」か「壁排水（床上排水）」かの区分と、床排水の「排水芯（壁から排水管中心までの距離：200mm標準か、305〜540mmのリモデル対応か）」を既存品番から特定することが誤発注を防ぐ最大のポイントです。',
   },
+  {
+    title: '7. 蛍光灯からLED照明への交換（ダウンライト・逆富士・照度選定）',
+    body: '品番が見えない照明器具でも、器具形状（ダウンライト・逆富士・トラフ等）、埋込穴径（φ100/125/150mm）や全長（40形約1250mm・20形約630mm）、部屋の広さと用途（居室約400lm/㎡、事務所約700lm/㎡目安）からパナソニック・オーデリック・東芝等の適合LED機種を選定できます。既存安定器を残したままのLEDランプ交換は発火リスクがあるため、器具ごと一式交換が基本です。',
+  },
+  {
+    title: '8. エアコン・エコキュート・井戸ポンプの買い替え事前チェック',
+    body: 'エアコンは電源電圧（100V/200V）とコンセント形状・配管穴径、エコキュートはタンク容量（370L/460L）と搬入経路・寒冷地仕様、ポンプは浅井戸・深井戸の別と電源周波数（50Hz/60Hz）・吸込口径の確認が必須です。',
+  },
 ];
-
 const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }> = {
   terms: {
     title: '免責事項',
     body: [
-      '1. 当アプリ「設備博士」が提示する診断結果・後継機種・同等品候補・必要部材・風量計算結果は、アップロードされた画像および入力情報をもとにAIが自動生成する参考情報であり、その正確性・完全性・適合性を保証するものではありません。',
+      '1. 当アプリ「設備博士」が提示する診断結果・後継機種・同等品候補・必要部材・風量や照度の計算結果は、アップロードされた画像および入力情報をもとにAIが自動生成する参考情報であり、その正確性・完全性・適合性を保証するものではありません。',
       '2. 実際の機器選定・発注・施工にあたっては、必ず各メーカーの最新カタログ・仕様書・施工説明書をご確認のうえ、有資格者または専門の施工業者による現地確認を行ってください。',
       '3. 当アプリの情報を利用したことによって生じた機器の誤発注、施工トラブル、損害等について、運営者は一切の責任を負いかねます。',
     ],
@@ -69,6 +77,7 @@ const POLICY_TEXT: Record<'terms' | 'privacy', { title: string; body: string[] }
     ],
   },
 };
+
 async function compressImage(file: File, index: number): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   const url = URL.createObjectURL(file);
@@ -101,7 +110,6 @@ async function compressImage(file: File, index: number): Promise<File> {
     URL.revokeObjectURL(url);
   }
 }
-
 export default function HomePage() {
   const [mode, setMode] = useState<'user' | 'pro'>('user');
   const [category, setCategory] = useState<CategoryType>('換気扇');
@@ -192,18 +200,28 @@ export default function HomePage() {
   const copyKarte = () => {
     if (!result) return;
     const rec = result.recommendations[0];
+    const eq = result.cross_maker_equivalents?.[0];
     const parts = rec?.pro_view.required_optional_parts.map((p) => p.part_name).join(' / ') || 'なし';
+    const eqParts = eq?.pro_view.required_optional_parts.map((p) => p.part_name).join(' / ') || 'なし';
     const warns = rec?.pro_view.installation_warnings.join(' / ') || 'なし';
-    const lines = ['【設備博士】', '品目: ' + result.category, '既存: ' + result.existing_device.maker + ' ' + result.existing_device.model_number, '推奨: ' + (rec ? rec.maker + ' ' + rec.model_number : '要確認'), '部材: ' + parts, '注意: ' + warns];
+    const lines = [
+      '【設備博士 現場調査・発注カルテ】',
+      '品目: ' + result.category,
+      '既存: ' + result.existing_device.maker + ' ' + result.existing_device.model_number,
+      '同一メーカー推奨: ' + (rec ? rec.maker + ' ' + rec.model_number : '要確認'),
+      '必要別売部材: ' + parts,
+      '他社同等候補: ' + (eq ? eq.maker + ' ' + eq.model_number + '（部材: ' + eqParts + '）' : 'なし'),
+      '施工注意点: ' + warns,
+    ];
     navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
-
   const h = React.createElement;
   const isUser = mode === 'user';
   const guide = CATEGORIES.find((c) => c.id === category)?.guide;
-  const ph = category === '換気扇' ? '補足メモ・現場状況（' + HINT + '）' : '補足メモ・現場状況（任意）';
+  const activeHint = category === '換気扇' ? VENT_HINT : category === '照明器具' ? LIGHT_HINT : '';
+  const ph = activeHint ? '補足メモ・現場状況（' + activeHint + '）' : '補足メモ・現場状況（任意）';
   const btnCls = isUser ? 'w-full py-3 rounded-xl font-bold text-white bg-blue-600 disabled:opacity-50' : 'w-full py-3 rounded-xl font-bold text-white bg-amber-600 disabled:opacity-50';
   const userCls = isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600';
   const proCls = !isUser ? 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold bg-amber-600 text-white' : 'flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-slate-600';
@@ -216,15 +234,16 @@ export default function HomePage() {
   const guideEl = guide ? h('p', { className: 'text-xs text-slate-600 bg-slate-50 border rounded-lg px-3 py-2' }, '撮影のコツ：' + guide) : null;
   const picker = h('label', { className: dropCls }, h(Camera, { className: 'w-7 h-7 text-slate-400 mb-1' }), h('span', { className: 'text-sm font-bold text-slate-600' }, 'タップして写真を追加（あと' + (5 - images.length) + '枚まで）'), h('input', { type: 'file', accept: 'image/*', multiple: true, onChange: onPick, className: 'hidden' }));
   const memoEl = h('textarea', { value: note, onChange: (e: any) => setNote(e.target.value), rows: 3, placeholder: ph, className: 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm' });
-  const hintEl = category === '換気扇' ? h('p', { className: 'text-xs text-slate-600' }, HINT) : null;
+  const hintEl = activeHint ? h('p', { className: 'text-xs text-slate-600' }, activeHint) : null;
   const errEl = error ? h('p', { className: 'text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2' }, error) : null;
   const submitBtn = h('button', { type: 'button', onClick: () => run(false), disabled: loading, className: btnCls }, loading ? '診断中...' : 'この写真で診断する');
   const step2 = h('section', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' }, step2Head, guideEl, picker, thumbs, memoEl, hintEl, errEl, submitBtn);
   const resNode = result ? h(DiagnosisResultView as any, { result, mode, answers, setAnswers, onReDiagnose: () => run(true), loading, onCopyKarte: copyKarte, copied }) : null;
   const guideCards = GUIDES.map((g, i) => h('article', { key: i, className: 'bg-white p-4 rounded-xl border space-y-1.5' }, h('h3', { className: 'font-bold text-sm text-slate-800' }, g.title), h('p', { className: 'text-xs text-slate-600 leading-relaxed' }, g.body)));
-  const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全6回）'), h('div', { className: 'space-y-3' }, guideCards));
+  const guideSec = h('section', { className: 'space-y-3 pt-4' }, h('h2', { className: 'text-sm font-bold text-slate-600 px-1' }, '住宅設備の交換・機種選定お役立ちガイド（全8回）'), h('div', { className: 'space-y-3' }, guideCards));
   const footer = h('footer', { className: 'max-w-3xl mx-auto px-4 pt-10 pb-6 text-center text-xs text-slate-500 space-y-2' }, h('div', { className: 'flex justify-center gap-4' }, h('button', { type: 'button', onClick: () => setLegalModal('terms'), className: 'underline hover:text-slate-700' }, '免責事項'), h('button', { type: 'button', onClick: () => setLegalModal('privacy'), className: 'underline hover:text-slate-700' }, 'プライバシーポリシー・広告について')), h('p', null, '© 設備博士'));
   const activePolicy = legalModal ? POLICY_TEXT[legalModal] : null;
-  const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'p-1 text-slate-500 hover:text-slate-800' }, h(X, { className: 'w-4 h-4' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((t, i) => h('p', { key: i }, t))))) : null;
-  return h('div', { className: 'min-h-screen bg-slate-50 text-slate-800 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode, guideSec), footer, modal);
+  const modal = activePolicy ? h('div', { className: 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4', onClick: () => setLegalModal(null) }, h('div', { className: 'bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg', onClick: (e: any) => e.stopPropagation() }, h('div', { className: 'flex items-center justify-between border-b pb-2' }, h('h3', { className: 'font-bold text-slate-900' }, activePolicy.title), h('button', { type: 'button', onClick: () => setLegalModal(null), className: 'text-slate-400 hover:text-slate-600' }, h(X, { className: 'w-5 h-5' }))), h('div', { className: 'space-y-2 text-xs text-slate-700 leading-relaxed' }, activePolicy.body.map((line, i) => h('p', { key: i }, line))))) : null;
+  return h('div', { className: 'min-h-screen bg-slate-100 pb-12' }, header, h('main', { className: 'max-w-3xl mx-auto px-4 pt-6 space-y-6' }, step1, step2, resNode, guideSec), footer, modal);
 }
+
